@@ -1,0 +1,16 @@
+{
+  "name": "Ink Grid Sudoku",
+  "short_name": "Ink Grid",
+  "description": "Daily and on-demand Sudoku with hints, lessons and stats. Works offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e9edf2",
+  "theme_color": "#18223a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

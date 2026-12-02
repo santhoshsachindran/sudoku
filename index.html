@@ -1,0 +1,1444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ink Grid Sudoku</title>
+<meta name="description" content="Daily and on-demand Sudoku with step-by-step hints, lessons and stats. Works offline.">
+<meta name="theme-color" content="#18223a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ink Grid">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one centered puzzle-book column. Top tabs switch Play / Learn / Stats; the 9×9 board is the hero of Play. */
+:root {
+  --bg: #e9edf2;
+  --paper: #fbfcfd;
+  --ink: #18223a;
+  --muted: #66708a;
+  --line: #c9d0dc;
+  --line-strong: #2a3554;
+  --accent: #2f4fd8;
+  --accent-soft: #dfe5fb;
+  --peer: #eef1f8;
+  --same: #c9d3f7;
+  --focus: #fff1c7;
+  --focus-ink: #8a5a00;
+  --error: #c4313b;
+  --error-soft: #f9e0e2;
+  --good: #1d7a55;
+  --good-soft: #dcf1e7;
+  --lv-easy: #2e9a6b;
+  --lv-medium: #2f4fd8;
+  --lv-hard: #8a3fc4;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-num: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f131b; --paper: #171c27; --ink: #e5e9f3; --muted: #8b94ab;
+    --line: #2b3242; --line-strong: #8590ad; --accent: #8ea4ff; --accent-soft: #232c4a;
+    --peer: #1d2331; --same: #2e3a66; --focus: #3a3218; --focus-ink: #f2c55c;
+    --error: #ff7b83; --error-soft: #3a1f25; --good: #5fd3a2; --good-soft: #17352a;
+    --lv-easy: #5fd3a2; --lv-medium: #8ea4ff; --lv-hard: #c99af0;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg); color: var(--ink);
+  font: 14px var(--font-display);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 32px;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] { display: none !important; }
+.wrap { max-width: 540px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.view { display: flex; flex-direction: column; gap: 14px; }
+
+header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+h1 span { color: var(--accent); }
+h2 { margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
+h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+.sub { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); font-weight: 500; }
+.meta { display: flex; gap: 14px; font-family: var(--font-num); font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; align-items: center; flex-wrap: wrap; }
+.meta b { color: var(--ink); font-weight: 500; }
+
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
+.tabs button {
+  border: 0; background: transparent; color: var(--muted); font: 700 0.95rem var(--font-display);
+  padding: 10px 4px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px;
+}
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+
+.modes { display: grid; grid-template-columns: 1fr 1fr; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+.modes button {
+  border: 0; background: transparent; color: var(--muted); font: 700 0.9rem var(--font-display);
+  padding: 9px 8px; border-radius: 9px; cursor: pointer;
+}
+.modes button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+
+.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.level {
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 12px;
+  padding: 10px 12px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 3px; min-width: 0;
+}
+.level strong { font-size: 0.98rem; font-weight: 700; }
+.level small { font: 400 0.72rem var(--font-num); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.level[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.level.solved small { color: var(--good); }
+
+.quick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.seg button {
+  border: 0; background: transparent; color: var(--muted); font: 600 0.85rem var(--font-display);
+  padding: 7px 14px; border-radius: 999px; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.btn {
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+  font: 600 0.85rem var(--font-display); padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.btn.small { padding: 5px 10px; font-size: 0.78rem; }
+.spacer { flex: 1; }
+.switch { display: inline-flex; align-items: center; gap: 6px; font: 600 0.8rem var(--font-display); color: var(--ink); cursor: pointer; }
+.switch input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+
+/* ---------- board ---------- */
+.board, .mini {
+  display: grid; grid-template-columns: repeat(9, 1fr);
+  aspect-ratio: 1; width: 100%; max-width: 100%;
+  background: var(--paper); border: 2.5px solid var(--line-strong); border-radius: 6px; overflow: hidden;
+  user-select: none; -webkit-user-select: none;
+}
+.board { touch-action: none; }
+.cell {
+  position: relative; border: 0; padding: 0; margin: 0; background: var(--paper); color: var(--accent);
+  font: 500 clamp(1.1rem, 5.6vw, 1.7rem) var(--font-num);
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; min-width: 0;
+}
+.mini .cell { font-size: clamp(0.9rem, 4.4vw, 1.35rem); cursor: default; }
+.cell.c2, .cell.c5 { border-right: 2px solid var(--line-strong); }
+.cell.c8 { border-right: 0; }
+.cell.r2, .cell.r5 { border-bottom: 2px solid var(--line-strong); }
+.cell.r8 { border-bottom: 0; }
+.cell.given { color: var(--ink); }
+.cell.peer { background: var(--peer); }
+.cell.same { background: var(--same); }
+.cell.multi { background: var(--accent-soft); }
+.cell.focus { background: var(--focus); }
+.cell.pat { box-shadow: inset 0 0 0 2px var(--focus-ink); }
+.cell.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.cell.target { box-shadow: inset 0 0 0 3px var(--focus-ink); }
+.cell.wrong { color: var(--error); background: var(--error-soft); }
+.cell.sel.wrong { box-shadow: inset 0 0 0 2px var(--error); }
+.cell.hinted, .cell.placed { color: var(--good); }
+.cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.notes {
+  position: absolute; inset: 2px; display: grid; grid-template-columns: repeat(3, 1fr);
+  font: 400 clamp(0.5rem, 2.1vw, 0.68rem) var(--font-num); color: var(--muted); pointer-events: none;
+}
+.mini .notes { font-size: clamp(0.45rem, 1.8vw, 0.62rem); }
+.notes span { display: flex; align-items: center; justify-content: center; }
+.notes span.hl { color: var(--focus-ink); font-weight: 500; }
+.notes.cand span { color: var(--ink); opacity: 0.7; }
+.notes.cand span.hl { color: var(--focus-ink); opacity: 1; font-weight: 500; }
+.notes span.x { color: var(--error); text-decoration: line-through; opacity: 1; font-weight: 500; }
+.cell.pop { animation: pop 0.22s ease-out; }
+@keyframes pop { 50% { transform: scale(1.12); } }
+
+.hintbar {
+  background: var(--focus); color: var(--ink); border-radius: 12px; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.hintbar .step, .eyebrow { font: 500 0.7rem var(--font-num); letter-spacing: 0.08em; text-transform: uppercase; color: var(--focus-ink); }
+.eyebrow { color: var(--muted); }
+.hintbar p { margin: 2px 0 0; font-size: 0.95rem; line-height: 1.45; font-weight: 500; }
+.hintbar .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.hintbar .btn { padding: 7px 12px; }
+
+.tools { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.tool {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 10px;
+  font: 600 0.74rem var(--font-display); cursor: pointer; min-width: 0; text-align: center;
+}
+.tool svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.selinfo { margin: 0; font-size: 0.82rem; color: var(--accent); font-weight: 600; min-height: 1.2em; }
+
+.pad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
+.num {
+  border: 1px solid var(--line); background: var(--paper); color: var(--accent); border-radius: 10px;
+  padding: 10px 0 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0;
+}
+.num b { font: 500 clamp(1.2rem, 5.5vw, 1.6rem) var(--font-num); line-height: 1; }
+.num small { font: 400 0.66rem var(--font-num); color: var(--muted); line-height: 1; }
+.num.done { opacity: 0.3; }
+.notes-on .num b { font-size: clamp(0.9rem, 3.8vw, 1.1rem); color: var(--muted); }
+
+.confirm { font-size: 0.9rem; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.help { font-size: 0.8rem; color: var(--muted); line-height: 1.5; margin: 0; }
+kbd { font-family: var(--font-num); font-size: 0.72rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--paper); }
+
+/* ---------- review ---------- */
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.review-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.review-head h2 { color: var(--good); }
+.score { text-align: right; }
+.score b { display: block; font: 500 2.2rem/1 var(--font-num); color: var(--ink); }
+.score small { font: 400 0.7rem var(--font-num); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.figs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.fig { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fig b { font: 500 1.05rem var(--font-num); font-variant-numeric: tabular-nums; }
+.fig span { font-size: 0.72rem; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 0.75rem var(--font-num); padding: 4px 8px; border-radius: 999px; background: var(--peer); color: var(--ink); }
+.chip.hint { background: var(--focus); color: var(--focus-ink); }
+.chip.adv { background: var(--accent-soft); color: var(--accent); }
+.list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.list li { font-size: 0.9rem; line-height: 1.45; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.list li > span { min-width: 0; }
+.tips li { background: var(--peer); border-radius: 10px; padding: 10px 12px; }
+.breakdown { font: 400 0.78rem var(--font-num); color: var(--muted); margin: 0; line-height: 1.6; }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* ---------- learn ---------- */
+.lesson { gap: 10px; }
+.lesson-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.tier { font: 500 0.7rem var(--font-num); text-transform: uppercase; letter-spacing: 0.08em; padding: 3px 8px; border-radius: 999px; background: var(--peer); color: var(--muted); }
+.lesson p { margin: 0; font-size: 0.92rem; line-height: 1.5; max-width: 65ch; }
+.lesson p.spot { color: var(--muted); }
+.mastery { font: 400 0.75rem var(--font-num); color: var(--muted); }
+.example { display: flex; flex-direction: column; gap: 10px; }
+.example .mini { max-width: 380px; }
+.example .explain { background: var(--focus); border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; line-height: 1.45; font-weight: 500; }
+
+/* ---------- stats ---------- */
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tile { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile .lv { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 0.9rem; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.tile dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 0.75rem; }
+.tile dt { color: var(--muted); }
+.tile dd { margin: 0; text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.chart { position: relative; height: 170px; display: flex; align-items: flex-end; gap: 4px; padding-left: 34px; border-bottom: 1px solid var(--line-strong); }
+.gridline { position: absolute; left: 34px; right: 0; border-top: 1px dashed var(--line); }
+.gridline span { position: absolute; left: -34px; top: -0.6em; width: 30px; text-align: right; font: 400 0.65rem var(--font-num); color: var(--muted); }
+.bar { flex: 1; min-width: 4px; max-width: 26px; border-radius: 4px 4px 0 0; position: relative; z-index: 1; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.skill { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 0.85rem; }
+.meter { height: 8px; border-radius: 999px; background: var(--peer); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.skill small { font: 400 0.72rem var(--font-num); color: var(--muted); white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font: 500 0.68rem var(--font-num); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+td.n { font-family: var(--font-num); font-variant-numeric: tabular-nums; text-align: right; }
+th.n { text-align: right; }
+.empty { text-align: center; padding: 28px 16px; color: var(--muted); line-height: 1.5; }
+.empty h2 { color: var(--ink); margin-bottom: 6px; }
+.sync { font-size: 0.78rem; color: var(--muted); margin: 0; }
+.iomsg { font-size: 0.82rem; margin: 0; color: var(--good); min-height: 1.2em; }
+.iomsg.err { color: var(--error); }
+
+@media (prefers-reduced-motion: reduce) { .cell.pop { animation: none; } }
+@media (max-width: 440px) {
+  .pad { gap: 4px; } h1 { font-size: 1.7rem; } .level { padding: 9px 10px; }
+  .tools { grid-template-columns: repeat(3, 1fr); }
+  .figs { grid-template-columns: repeat(2, 1fr); }
+  .tiles { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Ink Grid<span>.</span></h1>
+      <p class="sub" id="sub"></p>
+    </div>
+    <div class="meta" id="meta">
+      <span>Time <b id="time">00:00</b></span>
+      <span>Mistakes <b id="mistakes">0</b></span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tab-play" aria-selected="true">Play</button>
+    <button role="tab" id="tab-learn" aria-selected="false">Learn</button>
+    <button role="tab" id="tab-stats" aria-selected="false">Stats</button>
+  </nav>
+
+  <!-- ================= PLAY ================= -->
+  <section class="view" id="view-play">
+    <div class="modes" role="group" aria-label="Game mode">
+      <button id="modeDaily" aria-pressed="true">Daily puzzle</button>
+      <button id="modePlay" aria-pressed="false">New game</button>
+    </div>
+
+    <div class="levels" id="dailyLevels"></div>
+
+    <div class="quick" id="quick" hidden>
+      <div class="seg" role="group" aria-label="Level" id="playLevels">
+        <button data-l="easy">Easy</button>
+        <button data-l="medium">Medium</button>
+        <button data-l="hard">Hard</button>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn primary" id="newBtn">New puzzle</button>
+    </div>
+
+    <div class="confirm" id="confirm" hidden>
+      <span>Start a new <b id="confirmLevel"></b> puzzle? This one will be replaced.</span>
+      <button class="btn primary" id="confirmYes">Start new</button>
+      <button class="btn" id="confirmNo">Keep playing</button>
+    </div>
+
+    <div class="panel" id="review" hidden></div>
+
+    <div class="board" id="board" role="grid" aria-label="Sudoku board"></div>
+
+    <div class="hintbar" id="hintbar" hidden aria-live="polite">
+      <div>
+        <span class="step" id="hintStep"></span>
+        <p id="hintText"></p>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="hintMore"></button>
+        <button class="btn" id="hintLearn" hidden></button>
+        <button class="btn" id="hintClose">Got it</button>
+      </div>
+    </div>
+
+    <div class="tools">
+      <button class="tool" id="undoBtn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
+      <button class="tool" id="eraseBtn"><svg viewBox="0 0 24 24"><path d="m7 21-4-4L14 6l7 7-8 8H7Z"/><path d="M21 21H7"/><path d="m9 11 6 6"/></svg>Erase</button>
+      <button class="tool" id="notesBtn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Notes</button>
+      <button class="tool" id="selectBtn" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7M17.5 14v7"/></svg>Multi-select</button>
+      <button class="tool" id="autoBtn"><svg viewBox="0 0 24 24"><path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4z"/><path d="m14 14 2 6 1.5-2.5L20 16Z"/></svg>Auto-notes</button>
+      <button class="tool" id="hintBtn"><svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2Z"/></svg>Hint</button>
+    </div>
+
+    <p class="selinfo" id="selinfo"></p>
+    <div class="pad" id="pad"></div>
+
+    <label class="switch"><input type="checkbox" id="coachToggle"> Coach tips while I play (explains mistakes, nudges when I'm stuck)</label>
+
+    <p class="help">Notes on many squares: drag across the board, or turn on Multi-select and tap squares, then tap numbers. Auto-notes fills in every possible number for you. Keyboard: arrows to move (<kbd>Shift</kbd> to add squares), <kbd>1</kbd>–<kbd>9</kbd> to fill, <kbd>N</kbd> notes, <kbd>H</kbd> hint, <kbd>Del</kbd> erase, <kbd>Z</kbd> undo.</p>
+  </section>
+
+  <!-- ================= LEARN ================= -->
+  <section class="view" id="view-learn" hidden>
+    <div>
+      <h2>Techniques, from first steps to advanced</h2>
+      <p class="sub">Each example comes from a freshly generated puzzle. Small grey numbers are the candidates still possible in each square.</p>
+    </div>
+    <div class="view" id="lessons"></div>
+  </section>
+
+  <!-- ================= STATS ================= -->
+  <section class="view" id="view-stats" hidden>
+    <div id="statsBody" class="view"></div>
+    <div class="panel">
+      <h3>Move your stats between devices</h3>
+      <p class="sub" style="margin:0">Stats are saved on each device separately. Export them here, send the file to your other device (AirDrop, email, Drive), then tap Import there. Importing merges the two histories, so nothing is lost.</p>
+      <div class="row-btns">
+        <button class="btn primary" id="exportBtn">Export stats</button>
+        <label class="btn" for="importFile">Import stats</label>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <p class="iomsg" id="ioMsg" aria-live="polite"></p>
+    </div>
+    <p class="sync" id="syncLine"></p>
+  </section>
+</div>
+
+<script>
+(() => {
+  // =====================================================================
+  // Grid geometry
+  // =====================================================================
+  const ROW = i => (i / 9) | 0, COL = i => i % 9;
+  const BOX = i => ((ROW(i) / 3) | 0) * 3 + ((COL(i) / 3) | 0);
+  const UNITS = [];
+  for (let r = 0; r < 9; r++) UNITS.push([...Array(9).keys()].map(c => r * 9 + c));
+  for (let c = 0; c < 9; c++) UNITS.push([...Array(9).keys()].map(r => r * 9 + c));
+  for (let b = 0; b < 9; b++) UNITS.push([...Array(81).keys()].filter(i => BOX(i) === b));
+  const CELL_UNITS = i => [ROW(i), 9 + COL(i), 18 + BOX(i)];
+  const PEERS = [...Array(81).keys()].map(i => [...new Set(CELL_UNITS(i).flatMap(u => UNITS[u]))].filter(j => j !== i));
+  const popcount = m => { let c = 0; while (m) { m &= m - 1; c++; } return c; };
+  const digitsOf = m => [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(d => m & (1 << d));
+  const BOX_NAMES = ["top-left", "top-middle", "top-right", "middle-left", "center", "middle-right", "bottom-left", "bottom-middle", "bottom-right"];
+  const uName = u => u < 9 ? `row ${u + 1}` : u < 18 ? `column ${u - 8}` : `the ${BOX_NAMES[u - 18]} box`;
+  const where = i => `row ${ROW(i) + 1}, column ${COL(i) + 1}`;
+  const shuffle = (a, rnd) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+  // =====================================================================
+  // Brute-force solver (generation + uniqueness)
+  // =====================================================================
+  function solve(grid, limit, rnd) {
+    const g = grid.slice();
+    const R = new Array(9).fill(0), C = new Array(9).fill(0), B = new Array(9).fill(0);
+    for (let i = 0; i < 81; i++) if (g[i]) { const bit = 1 << g[i]; R[ROW(i)] |= bit; C[COL(i)] |= bit; B[BOX(i)] |= bit; }
+    let count = 0, first = null;
+    (function rec() {
+      let best = -1, bestMask = 0, bestN = 10;
+      for (let i = 0; i < 81; i++) if (!g[i]) {
+        const mask = ~(R[ROW(i)] | C[COL(i)] | B[BOX(i)]) & 0x3fe;
+        const n = popcount(mask);
+        if (n < bestN) { best = i; bestMask = mask; bestN = n; if (n <= 1) break; }
+      }
+      if (best === -1) { count++; if (!first) first = g.slice(); return count >= limit; }
+      if (bestN === 0) return false;
+      const digits = digitsOf(bestMask);
+      if (rnd) shuffle(digits, rnd);
+      const r = ROW(best), c = COL(best), b = BOX(best);
+      for (const d of digits) {
+        const bit = 1 << d;
+        g[best] = d; R[r] |= bit; C[c] |= bit; B[b] |= bit;
+        if (rec()) return true;
+        g[best] = 0; R[r] &= ~bit; C[c] &= ~bit; B[b] &= ~bit;
+      }
+      return false;
+    })();
+    return { count, solution: first };
+  }
+
+  const LEVELS = { easy: { label: "Easy", clues: 40, target: 480 }, medium: { label: "Medium", clues: 32, target: 900 }, hard: { label: "Hard", clues: 26, target: 1500 } };
+  const LEVEL_KEYS = Object.keys(LEVELS);
+
+  function generate(clueTarget, rnd) {
+    const solution = solve(new Array(81).fill(0), 1, rnd).solution;
+    const puzzle = solution.slice();
+    let clues = 81;
+    for (const i of shuffle([...Array(81).keys()], rnd)) {
+      if (clues <= clueTarget) break;
+      const keep = puzzle[i];
+      puzzle[i] = 0;
+      if (solve(puzzle, 2, null).count !== 1) puzzle[i] = keep; else clues--;
+    }
+    return { puzzle, solution };
+  }
+
+  // =====================================================================
+  // Human-style logic solver: the techniques we teach
+  // =====================================================================
+  const TECH = {
+    hidden: { name: "Hidden single", tier: "Basic", rank: 1,
+      what: "A number that has only one possible square in a row, column or box.",
+      spot: "Pick one number and one box. Cross out every row and column that already has that number. If only one empty square is left in the box, the number goes there. Do this for each number, 1 to 9." },
+    naked: { name: "Naked single", tier: "Basic", rank: 1,
+      what: "A square where only one number can go.",
+      spot: "Look at a square in a crowded area. Count the numbers already used in its row, column and box. If eight different numbers are used, the ninth is the answer." },
+    pointing: { name: "Pointing pair", tier: "Intermediate", rank: 2,
+      what: "Inside one box, every possible spot for a number lies in the same row or column. The box's copy of that number must be on that line, so the number can be removed from the rest of the line.",
+      spot: "Use notes. In a box, look for a number whose notes sit only in one row or one column. Then cross that number out of the same line in the neighbouring boxes." },
+    claiming: { name: "Box-line reduction", tier: "Intermediate", rank: 2,
+      what: "In a row or column, every possible spot for a number lies inside one box. That line's copy must be in that box, so the number can be removed from the box's other squares.",
+      spot: "This is the pointing pair in reverse. Scan a row for a number whose notes all fall inside one box, then clear it from the rest of that box." },
+    nakedPair: { name: "Naked pair", tier: "Advanced", rank: 3,
+      what: "Two squares in the same row, column or box can each only hold the same two numbers. Between them they take both numbers, so no other square in that unit can have them.",
+      spot: "With notes on, look for two squares in one unit showing the exact same two notes, such as 3 and 8. Remove 3 and 8 from every other square in that unit." },
+    hiddenPair: { name: "Hidden pair", tier: "Advanced", rank: 3,
+      what: "Two numbers can only go in the same two squares of a unit. Those squares must hold those two numbers, so any other notes in them can go.",
+      spot: "For a unit, check where each missing number can go. If two numbers share exactly the same two squares, clean out all the other notes from those squares." },
+    xwing: { name: "X-Wing", tier: "Expert", rank: 4,
+      what: "A number has exactly two possible spots in each of two rows, and those spots line up in the same two columns. The number must sit on opposite corners of that rectangle, so it can be removed from the rest of both columns. It also works with rows and columns swapped.",
+      spot: "Pick a number and look for rows where it has only two notes. If two such rows use the same two columns, you have an X-Wing." },
+    beyond: { name: "Chains and trial", tier: "Expert+", rank: 5,
+      what: "Some positions need longer chains of reasoning, such as: if this square is 3, then that one must be 7, which breaks this box.",
+      spot: "Find a square with only two options. Follow what happens if each one were true. If one option leads to a contradiction, the other is the answer." },
+  };
+  const TECH_KEYS = Object.keys(TECH);
+  const rank = t => (TECH[t] || TECH.beyond).rank;
+
+  function candsFrom(v) {
+    const cand = new Array(81).fill(0);
+    for (let i = 0; i < 81; i++) if (!v[i]) {
+      let m = 0x3fe;
+      for (const p of PEERS[i]) if (v[p]) m &= ~(1 << v[p]);
+      cand[i] = m;
+    }
+    return cand;
+  }
+
+  function findStep(v, cand, elimOnly) {
+    if (!elimOnly) {
+      for (const u of [...Array(9).keys()].map(b => 18 + b).concat([...Array(18).keys()])) {
+        for (let d = 1; d <= 9; d++) {
+          let pos = -1, n = 0, present = false;
+          for (const i of UNITS[u]) { if (v[i] === d) { present = true; break; } if (!v[i] && (cand[i] & (1 << d))) { n++; pos = i; } }
+          if (!present && n === 1) return { tech: "hidden", place: [pos, d], unit: u };
+        }
+      }
+      for (let i = 0; i < 81; i++) if (!v[i] && popcount(cand[i]) === 1) return { tech: "naked", place: [i, digitsOf(cand[i])[0]] };
+    }
+    const spots = (u, d) => UNITS[u].filter(i => !v[i] && (cand[i] & (1 << d)));
+    // Pointing
+    for (let b = 0; b < 9; b++) for (let d = 1; d <= 9; d++) {
+      const pos = spots(18 + b, d); if (pos.length < 2) continue;
+      for (const line of [ROW(pos[0]), 9 + COL(pos[0])]) {
+        if (!pos.every(i => UNITS[line].includes(i))) continue;
+        const elim = spots(line, d).filter(i => BOX(i) !== b);
+        if (elim.length) return { tech: "pointing", d, unit: 18 + b, line, pattern: pos, elim: elim.map(i => [i, d]) };
+      }
+    }
+    // Box-line reduction
+    for (let u = 0; u < 18; u++) for (let d = 1; d <= 9; d++) {
+      const pos = spots(u, d); if (pos.length < 2) continue;
+      const bx = BOX(pos[0]);
+      if (!pos.every(i => BOX(i) === bx)) continue;
+      const elim = spots(18 + bx, d).filter(i => !UNITS[u].includes(i));
+      if (elim.length) return { tech: "claiming", d, unit: u, line: 18 + bx, pattern: pos, elim: elim.map(i => [i, d]) };
+    }
+    // Naked pair
+    for (let u = 0; u < 27; u++) {
+      const twos = UNITS[u].filter(i => !v[i] && popcount(cand[i]) === 2);
+      for (let a = 0; a < twos.length; a++) for (let b = a + 1; b < twos.length; b++) {
+        const m = cand[twos[a]];
+        if (m !== cand[twos[b]]) continue;
+        const elim = [];
+        for (const i of UNITS[u]) if (!v[i] && i !== twos[a] && i !== twos[b]) for (const d of digitsOf(cand[i] & m)) elim.push([i, d]);
+        if (elim.length) return { tech: "nakedPair", unit: u, pattern: [twos[a], twos[b]], digits: digitsOf(m), elim };
+      }
+    }
+    // Hidden pair
+    for (let u = 0; u < 27; u++) {
+      const pos = {};
+      for (let d = 1; d <= 9; d++) { if (UNITS[u].some(i => v[i] === d)) continue; const p = spots(u, d); if (p.length === 2) pos[d] = p; }
+      const ds = Object.keys(pos).map(Number);
+      for (let a = 0; a < ds.length; a++) for (let b = a + 1; b < ds.length; b++) {
+        const p1 = pos[ds[a]], p2 = pos[ds[b]];
+        if (p1[0] !== p2[0] || p1[1] !== p2[1]) continue;
+        const keep = (1 << ds[a]) | (1 << ds[b]);
+        const elim = [];
+        for (const i of p1) for (const d of digitsOf(cand[i] & ~keep)) elim.push([i, d]);
+        if (elim.length) return { tech: "hiddenPair", unit: u, pattern: p1, digits: [ds[a], ds[b]], elim };
+      }
+    }
+    // X-Wing (rows then columns)
+    for (let d = 1; d <= 9; d++) for (const base of [0, 9]) {
+      const lines = [];
+      for (let k = 0; k < 9; k++) { const p = spots(base + k, d); if (p.length === 2) lines.push({ u: base + k, p }); }
+      const crossOf = i => base === 0 ? 9 + COL(i) : ROW(i);
+      for (let a = 0; a < lines.length; a++) for (let b = a + 1; b < lines.length; b++) {
+        const A = lines[a], B = lines[b];
+        const ca = A.p.map(crossOf), cb = B.p.map(crossOf);
+        if (ca[0] !== cb[0] || ca[1] !== cb[1]) continue;
+        const elim = [];
+        for (const cu of ca) for (const i of spots(cu, d)) if (!A.p.includes(i) && !B.p.includes(i)) elim.push([i, d]);
+        if (elim.length) return { tech: "xwing", d, unit: A.u, lines: [A.u, B.u], cross: ca, pattern: [...A.p, ...B.p], elim };
+      }
+    }
+    return null;
+  }
+
+  function applyStep(v, cand, s) {
+    if (s.place) { const [i, d] = s.place; v[i] = d; cand[i] = 0; for (const p of PEERS[i]) cand[p] &= ~(1 << d); }
+    else for (const [i, d] of s.elim) cand[i] &= ~(1 << d);
+  }
+
+  // Which techniques does this puzzle need, start to finish?
+  function grade(puzzle, solution) {
+    const v = puzzle.slice(), cand = candsFrom(v), counts = {};
+    let guard = 0;
+    while (v.includes(0) && guard++ < 600) {
+      let s = findStep(v, cand);
+      if (!s) {
+        let best = -1, bn = 10;
+        for (let i = 0; i < 81; i++) if (!v[i]) { const n = popcount(cand[i]); if (n < bn) { bn = n; best = i; } }
+        s = { tech: "beyond", place: [best, solution[best]] };
+      }
+      counts[s.tech] = (counts[s.tech] || 0) + 1;
+      applyStep(v, cand, s);
+    }
+    return counts;
+  }
+
+  function singleType(v, cand, i, d) {
+    const bit = 1 << d;
+    if (!(cand[i] & bit)) return null;
+    for (const u of CELL_UNITS(i)) if (UNITS[u].every(j => j === i || v[j] || !(cand[j] & bit))) return "hidden";
+    if (popcount(cand[i]) === 1) return "naked";
+    return null;
+  }
+
+  // The simplest technique that justifies placing d at i right now.
+  function techniqueFor(v0, i, d) {
+    const v = v0.slice(), cand = candsFrom(v);
+    let t = singleType(v, cand, i, d);
+    if (t) return t;
+    let hardest = "hidden";
+    for (let k = 0; k < 40; k++) {
+      const s = findStep(v, cand, true);
+      if (!s) return "beyond";
+      applyStep(v, cand, s);
+      if (rank(s.tech) > rank(hardest)) hardest = s.tech;
+      if (singleType(v, cand, i, d)) return hardest;
+    }
+    return "beyond";
+  }
+
+  // Next logical placement, plus the elimination steps needed to reach it.
+  function nextMove(v0, solution) {
+    const v = v0.slice(), cand = candsFrom(v), start = cand.slice(), chain = [];
+    for (let k = 0; k < 60; k++) {
+      const s = findStep(v, cand);
+      if (!s) break;
+      if (s.place) return { chain, place: s, start };
+      chain.push(s); applyStep(v, cand, s);
+    }
+    let best = -1, bn = 10;
+    for (let i = 0; i < 81; i++) if (!v[i]) { const n = popcount(cand[i]); if (n < bn) { bn = n; best = i; } }
+    if (best < 0) return null;
+    return { chain: [], place: { tech: "beyond", place: [best, solution[best]], options: digitsOf(cand[best]) }, start };
+  }
+
+  // Plain-language explanation of a step.
+  function explain(s) {
+    const T = TECH[s.tech];
+    if (s.tech === "hidden") { const [i, d] = s.place; return {
+      pointer: `Look at ${uName(s.unit)}. The number ${d} fits in only one square there.`,
+      detail: `It goes at ${where(i)}. Every other empty square in ${uName(s.unit)} already sees a ${d} in its row, column or box.` }; }
+    if (s.tech === "naked") { const [i, d] = s.place; return {
+      pointer: `Look at row ${ROW(i) + 1}. One empty square there has only one number that fits.`,
+      detail: `At ${where(i)}, the row, column and box already use every number except ${d}.` }; }
+    if (s.tech === "beyond") { const [i] = s.place; return {
+      pointer: `This is a tough spot. Try ${where(i)}: only ${s.options.join(" or ")} can go there. Use notes and test what each option would force.`,
+      detail: `Focus on ${where(i)} and the squares that share its row, column and box.` }; }
+    const n = s.elim.length, cands = `That removes ${n} candidate${n === 1 ? "" : "s"}.`;
+    if (s.tech === "pointing") return {
+      pointer: `Look for a ${T.name.toLowerCase()} in ${uName(s.unit)} with the number ${s.d}.`,
+      detail: `Inside ${uName(s.unit)}, every possible spot for ${s.d} is in ${uName(s.line)}. So the box's ${s.d} is on that line, and no other square in ${uName(s.line)} can be ${s.d}. ${cands}` };
+    if (s.tech === "claiming") return {
+      pointer: `Look for a ${T.name.toLowerCase()} in ${uName(s.unit)} with the number ${s.d}.`,
+      detail: `In ${uName(s.unit)}, every possible spot for ${s.d} is inside ${uName(s.line)}. So that ${s.d} must be in the box, and the box's other squares can't be ${s.d}. ${cands}` };
+    if (s.tech === "nakedPair") { const [a, b] = s.pattern, [x, y] = s.digits; return {
+      pointer: `Look for a naked pair in ${uName(s.unit)}.`,
+      detail: `${cap(where(a))} and ${where(b)} can each only be ${x} or ${y}. Together they use up both numbers, so no other square in ${uName(s.unit)} can be ${x} or ${y}. ${cands}` }; }
+    if (s.tech === "hiddenPair") { const [a, b] = s.pattern, [x, y] = s.digits; return {
+      pointer: `Look for a hidden pair in ${uName(s.unit)}.`,
+      detail: `In ${uName(s.unit)}, ${x} and ${y} only fit in ${where(a)} and ${where(b)}. Those two squares must be ${x} and ${y}, so their other candidates can go. ${cands}` }; }
+    if (s.tech === "xwing") return {
+      pointer: `Look for an X-Wing on the number ${s.d}.`,
+      detail: `In ${uName(s.lines[0])} and ${uName(s.lines[1])}, ${s.d} has exactly two spots each, and they line up in ${uName(s.cross[0])} and ${uName(s.cross[1])}. ${s.d} must sit on opposite corners, so it can't go anywhere else in those two ${s.lines[0] < 9 ? "columns" : "rows"}. ${cands}` };
+    return { pointer: "", detail: "" };
+  }
+  function stepCells(s) {
+    if (s.tech === "hidden") return UNITS[s.unit];
+    if (s.tech === "naked") return [s.place[0], ...PEERS[s.place[0]]];
+    if (s.tech === "beyond") return [s.place[0], ...PEERS[s.place[0]]];
+    if (s.tech === "pointing" || s.tech === "claiming") return [...new Set([...UNITS[s.unit], ...UNITS[s.line]])];
+    if (s.tech === "xwing") return [...new Set([...UNITS[s.lines[0]], ...UNITS[s.lines[1]]])];
+    return UNITS[s.unit];
+  }
+  const stepDigits = s => s.place ? [s.place[1]] : s.d ? [s.d] : s.digits;
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const fmt = t => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.round(t) % 60).padStart(2, "0")}`;
+  const fmtLong = t => t >= 60 ? `${Math.floor(t / 60)}m ${String(Math.round(t) % 60).padStart(2, "0")}s` : `${Math.round(t)}s`;
+
+  // =====================================================================
+  // Dates & storage (kept on this device)
+  // =====================================================================
+  const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const todayLabel = () => new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const uid4 = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  const STORE_KEY = "inkgrid-sudoku-v3", HIST_KEY = "inkgrid-history-v1";
+  let DB = { games: {}, mode: "daily", dailyLevel: "easy", playLevel: "medium", coach: false, updatedAt: 0 };
+  let HISTORY = [];
+  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.games) DB = Object.assign(DB, s); } catch (e) {}
+  try { const h = JSON.parse(localStorage.getItem(HIST_KEY)); if (Array.isArray(h)) HISTORY = h; } catch (e) {}
+
+  function normalizeGame(g) {
+    g.id = g.id || uid4();
+    g.log = g.log || [];
+    g.hintCells = g.hintCells || [];
+    g.hintsUsed = g.hintsUsed || 0;
+    if (!g.techNeeded) g.techNeeded = grade(g.puzzle, g.solution);
+    return g;
+  }
+  Object.values(DB.games).forEach(normalizeGame);
+
+  function save() {
+    const t = todayKey();
+    for (const k of Object.keys(DB.games)) if (k.startsWith("daily:") && !k.startsWith("daily:" + t)) delete DB.games[k];
+    DB.updatedAt = Date.now();
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {}
+  }
+  function saveHistory() { try { localStorage.setItem(HIST_KEY, JSON.stringify(HISTORY)); } catch (e) {} }
+  // Ask the browser to keep this site's data even when storage runs low.
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+
+  // Keep whichever copy of a game has more progress.
+  const betterGame = (a, b) => !a ? b : !b ? a : (a.won !== b.won ? (a.won ? a : b) : (b.elapsed > a.elapsed ? b : a));
+
+  // =====================================================================
+  // Game state
+  // =====================================================================
+  function newGame(level, daily) {
+    const rnd = daily ? mulberry32(hashStr(`inkgrid:${todayKey()}:${level}`)) : Math.random;
+    const { puzzle, solution } = generate(LEVELS[level].clues, rnd);
+    return normalizeGame({ level, daily, date: daily ? todayKey() : null, puzzle, solution, values: puzzle.slice(), notes: new Array(81).fill(0), mistakes: 0, hintsUsed: 0, hintCells: [], elapsed: 0, won: false, log: [] });
+  }
+  const dailyKey = level => `daily:${todayKey()}:${level}`;
+  let S, curKey, sel = 40, multi = new Set([40]), notesMode = false, selectMode = false, history = [], hint = null, pendingLevel = null;
+  let lastProgressAt = 0, nudged = false, view = "play";
+
+  function openDaily(level) {
+    DB.mode = "daily"; DB.dailyLevel = level;
+    curKey = dailyKey(level);
+    if (!DB.games[curKey]) DB.games[curKey] = newGame(level, true);
+    load();
+  }
+  function openPlay(level, forceNew) {
+    DB.mode = "play"; DB.playLevel = level;
+    curKey = "play";
+    if (forceNew || !DB.games.play) DB.games.play = newGame(level, false);
+    else DB.playLevel = DB.games.play.level;
+    load();
+  }
+  function reopenCurrent() {
+    if (DB.mode === "play" && DB.games.play) openPlay(DB.games.play.level, false);
+    else openDaily(LEVEL_KEYS.includes(DB.dailyLevel) ? DB.dailyLevel : "easy");
+  }
+  function load() {
+    S = DB.games[curKey];
+    history = []; hint = null; sel = S.values.findIndex(v => !v); if (sel < 0) sel = 40;
+    multi = new Set([sel]); lastProgressAt = S.elapsed; nudged = false;
+    $("confirm").hidden = true;
+    save(); render();
+  }
+
+  // =====================================================================
+  // DOM setup
+  // =====================================================================
+  const $ = id => document.getElementById(id);
+  const boardEl = $("board"), padEl = $("pad");
+  const cells = [];
+  for (let i = 0; i < 81; i++) {
+    const b = document.createElement("button");
+    b.className = `cell r${ROW(i)} c${COL(i)}`;
+    b.id = "cell-" + i; b.dataset.i = i;
+    b.setAttribute("role", "gridcell");
+    b.addEventListener("click", e => { if (e.detail === 0) { sel = i; multi = new Set([i]); render(); } });
+    boardEl.appendChild(b); cells.push(b);
+  }
+  const nums = [];
+  for (let d = 1; d <= 9; d++) {
+    const b = document.createElement("button");
+    b.className = "num"; b.id = "num-" + d;
+    b.innerHTML = `<b>${d}</b><small></small>`;
+    b.addEventListener("click", () => input(d));
+    padEl.appendChild(b); nums.push(b);
+  }
+  const dailyEl = $("dailyLevels");
+  const dailyBtns = LEVEL_KEYS.map(l => {
+    const b = document.createElement("button");
+    b.className = "level"; b.id = "daily-" + l;
+    b.innerHTML = `<strong>${LEVELS[l].label}</strong><small></small>`;
+    b.addEventListener("click", () => openDaily(l));
+    dailyEl.appendChild(b); return b;
+  });
+
+  // Selection: tap, drag across squares, Shift/Ctrl-click, or Multi-select mode.
+  let dragging = false;
+  const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); const c = el && el.closest && el.closest(".board .cell"); return c ? +c.dataset.i : -1; };
+  boardEl.addEventListener("pointerdown", e => {
+    const c = e.target.closest(".cell"); if (!c) return;
+    e.preventDefault();
+    const i = +c.dataset.i;
+    if (selectMode || e.shiftKey || e.metaKey || e.ctrlKey) {
+      if (multi.has(i) && multi.size > 1) multi.delete(i); else multi.add(i);
+      sel = multi.has(i) ? i : [...multi][multi.size - 1];
+    } else {
+      multi = new Set([i]); sel = i; dragging = true;
+      try { boardEl.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    if (hint && hint.coach) hint = null;
+    render();
+  });
+  boardEl.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const i = cellAt(e.clientX, e.clientY);
+    if (i >= 0 && !multi.has(i)) { multi.add(i); sel = i; render(); }
+  });
+  const endDrag = () => { dragging = false; };
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+
+  // =====================================================================
+  // Render: play view
+  // =====================================================================
+  function render() {
+    const v = S.values, isMulti = multi.size > 1;
+    const peerSet = new Set(PEERS[sel]), sv = v[sel];
+    const st = hint ? hint.steps[hint.step - 1] : null;
+    const focus = new Set(st && st.focus || []);
+    const pattern = new Set(st && st.pattern || []);
+    const target = st && st.target != null ? st.target : -1;
+    const showCand = st && st.cand ? st.cand : null;
+    const candCells = showCand ? new Set(showCand.cells) : null;
+    for (let i = 0; i < 81; i++) {
+      const el = cells[i];
+      const given = S.puzzle[i] !== 0;
+      const wrong = !given && v[i] && v[i] !== S.solution[i];
+      el.classList.toggle("given", given);
+      el.classList.toggle("wrong", !!wrong);
+      el.classList.toggle("sel", i === sel);
+      el.classList.toggle("multi", isMulti && multi.has(i) && i !== sel);
+      el.classList.toggle("target", i === target);
+      el.classList.toggle("pat", pattern.has(i) && i !== target);
+      el.classList.toggle("focus", focus.has(i) && i !== sel);
+      el.classList.toggle("same", !hint && !isMulti && i !== sel && sv && v[i] === sv);
+      el.classList.toggle("peer", !hint && !isMulti && peerSet.has(i));
+      el.classList.toggle("hinted", S.hintCells.includes(i));
+      const r = ROW(i) + 1, c = COL(i) + 1;
+      if (v[i]) {
+        el.textContent = v[i];
+        el.setAttribute("aria-label", `Row ${r}, column ${c}: ${v[i]}${given ? " (given)" : ""}`);
+      } else if (candCells && candCells.has(i)) {
+        el.innerHTML = candHTML(showCand.start[i], i, showCand.elim, showCand.digits);
+        el.setAttribute("aria-label", `Row ${r}, column ${c}: candidates ${digitsOf(showCand.start[i]).join(", ")}`);
+      } else if (S.notes[i]) {
+        let h = '<div class="notes">';
+        for (let d = 1; d <= 9; d++) h += `<span class="${d === sv ? "hl" : ""}">${S.notes[i] & (1 << d) ? d : ""}</span>`;
+        el.innerHTML = h + "</div>";
+        el.setAttribute("aria-label", `Row ${r}, column ${c}: empty, notes ${digitsOf(S.notes[i]).join(", ")}`);
+      } else {
+        el.textContent = "";
+        el.setAttribute("aria-label", `Row ${r}, column ${c}: empty`);
+      }
+    }
+    const counts = new Array(10).fill(0);
+    v.forEach((d, i) => { if (d && d === S.solution[i]) counts[d]++; });
+    nums.forEach((b, k) => {
+      const left = 9 - counts[k + 1];
+      b.classList.toggle("done", left === 0);
+      b.querySelector("small").textContent = left ? left : "✓";
+      b.setAttribute("aria-label", `${k + 1}, ${left} remaining`);
+    });
+
+    const daily = DB.mode === "daily";
+    $("modeDaily").setAttribute("aria-pressed", String(daily));
+    $("modePlay").setAttribute("aria-pressed", String(!daily));
+    dailyEl.hidden = !daily; $("quick").hidden = daily;
+    LEVEL_KEYS.forEach((l, k) => {
+      const g = DB.games[dailyKey(l)];
+      const b = dailyBtns[k];
+      b.setAttribute("aria-pressed", String(daily && DB.dailyLevel === l));
+      b.classList.toggle("solved", !!(g && g.won));
+      b.querySelector("small").textContent = !g ? "Not started" : g.won ? "✓ Solved " + fmt(g.elapsed) : "In progress";
+    });
+    document.querySelectorAll("#playLevels button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.l === DB.playLevel)));
+    $("sub").textContent = daily ? `Daily ${LEVELS[S.level].label} · ${todayLabel()}` : `New game · ${LEVELS[S.level].label}`;
+    $("mistakes").textContent = S.mistakes;
+    $("notesBtn").setAttribute("aria-pressed", String(notesMode));
+    $("selectBtn").setAttribute("aria-pressed", String(selectMode));
+    padEl.classList.toggle("notes-on", notesMode || isMulti);
+    $("coachToggle").checked = !!DB.coach;
+
+    $("selinfo").textContent = isMulti
+      ? `${multi.size} squares selected. Numbers add or remove notes in all of them.`
+      : selectMode ? "Multi-select is on. Tap squares to add them." : notesMode ? "Notes mode is on." : "";
+
+    $("hintbar").hidden = !hint;
+    if (hint) {
+      $("hintStep").textContent = hint.coach ? "Coach" : `Hint · step ${hint.step} of ${hint.steps.length}`;
+      $("hintText").textContent = st.text;
+      $("hintMore").hidden = !st.next;
+      $("hintMore").textContent = st.next || "";
+      $("hintLearn").hidden = !hint.learn;
+      if (hint.learn) $("hintLearn").textContent = `Learn: ${TECH[hint.learn].name}`;
+    }
+    renderReview();
+    $("time").textContent = fmt(S.elapsed);
+  }
+
+  function candHTML(mask, i, elim, digits) {
+    const x = new Set((elim || []).filter(e => e[0] === i).map(e => e[1]));
+    let h = '<div class="notes cand">';
+    for (let d = 1; d <= 9; d++) {
+      const on = mask & (1 << d);
+      h += `<span class="${x.has(d) ? "x" : on && digits && digits.includes(d) ? "hl" : ""}">${on ? d : ""}</span>`;
+    }
+    return h + "</div>";
+  }
+
+  // =====================================================================
+  // Hints & coach
+  // =====================================================================
+  const correctValues = () => S.values.map((d, i) => d === S.solution[i] ? d : 0);
+
+  function buildHint() {
+    const bad = S.values.findIndex((d, i) => d && !S.puzzle[i] && d !== S.solution[i]);
+    if (bad >= 0) return {
+      kind: "fix", target: bad, tech: null,
+      steps: [
+        { text: `Something in row ${ROW(bad) + 1} is wrong. Check the numbers you placed there.`, focus: UNITS[ROW(bad)], next: "Show the square" },
+        { text: `The ${S.values[bad]} at ${where(bad)} doesn't belong there.`, target: bad, focus: [], next: "Erase it" },
+      ],
+    };
+    const res = nextMove(correctValues(), S.solution);
+    if (!res) return null;
+    const P = res.place, [t, d] = P.place, ep = explain(P);
+    if (!res.chain.length) {
+      return {
+        kind: "fill", target: t, digit: d, tech: P.tech, learn: P.tech === "beyond" ? "beyond" : null,
+        steps: [
+          { text: ep.pointer, focus: P.tech === "hidden" ? UNITS[P.unit] : UNITS[ROW(t)], next: "Show the square" },
+          { text: ep.detail, focus: stepCells(P), target: t, next: P.tech === "beyond" ? "Show the answer" : `Fill in the ${d}` },
+          ...(P.tech === "beyond" ? [{ text: `It's ${d}.`, target: t, focus: [], next: `Fill in the ${d}` }] : []),
+        ],
+      };
+    }
+    const E = res.chain[0], ee = explain(E);
+    const hardest = res.chain.reduce((a, s) => rank(s.tech) > rank(a) ? s.tech : a, "hidden");
+    const more = res.chain.length > 1 ? ` After this, ${res.chain.length - 1} more elimination${res.chain.length > 2 ? "s" : ""} (${[...new Set(res.chain.slice(1).map(s => TECH[s.tech].name.toLowerCase()))].join(", ")}) open up the next square.` : "";
+    const area = stepCells(E);
+    return {
+      kind: "fill", target: t, digit: d, tech: hardest, learn: E.tech,
+      steps: [
+        { text: `No simple squares are left right now. ${ee.pointer}`, focus: area, next: "Show the pattern" },
+        { text: ee.detail + more, focus: area, pattern: E.pattern,
+          cand: { cells: [...new Set([...area, ...E.elim.map(e => e[0])])], start: res.start, elim: E.elim, digits: stepDigits(E) }, next: "Show the square" },
+        { text: `With those candidates gone: ${ep.detail}`, focus: stepCells(P), target: t, next: `Fill in the ${d}` },
+      ],
+    };
+  }
+
+  function hintStep() {
+    if (S.won) return;
+    if (!hint || hint.coach) {
+      hint = buildHint(); if (!hint) return;
+      hint.step = 1; multi = new Set([sel]); render(); return;
+    }
+    if (hint.step < hint.steps.length) {
+      hint.step++;
+      if (hint.steps[hint.step - 1].target != null) { sel = hint.steps[hint.step - 1].target; multi = new Set([sel]); }
+      render(); return;
+    }
+    pushHistory();
+    const t = hint.target;
+    if (hint.kind === "fix") { S.values[t] = 0; S.notes[t] = 0; S.log.push({ t: S.elapsed, i: t, k: "fix" }); }
+    else {
+      S.values[t] = hint.digit; clearNotesAround(t, hint.digit); S.hintCells.push(t);
+      S.log.push({ t: S.elapsed, i: t, d: hint.digit, k: "hint", tech: hint.tech });
+      lastProgressAt = S.elapsed; nudged = false;
+    }
+    S.hintsUsed++; sel = t; multi = new Set([t]); hint = null;
+    checkWin(); save(); render();
+  }
+
+  function coachSay(text, focus, extra) {
+    hint = Object.assign({ coach: true, step: 1, steps: [{ text, focus: focus || [] }] }, extra || {});
+  }
+
+  // =====================================================================
+  // Play actions
+  // =====================================================================
+  function pushHistory() { history.push({ values: S.values.slice(), notes: S.notes.slice() }); if (history.length > 300) history.shift(); }
+  const editable = i => !S.puzzle[i] && !S.values[i];
+
+  function input(d) {
+    if (S.won) return;
+    if (multi.size > 1) {
+      const targets = [...multi].filter(editable);
+      if (!targets.length) return;
+      const bit = 1 << d, allHave = targets.every(i => S.notes[i] & bit);
+      pushHistory();
+      targets.forEach(i => { S.notes[i] = allHave ? S.notes[i] & ~bit : S.notes[i] | bit; });
+      hint = null; save(); render(); return;
+    }
+    if (S.puzzle[sel]) return;
+    hint = null;
+    if (notesMode) {
+      if (S.values[sel]) return;
+      pushHistory(); S.notes[sel] ^= (1 << d); save(); render(); return;
+    }
+    pushHistory();
+    if (S.values[sel] === d) { S.values[sel] = 0; save(); render(); return; }
+    const before = correctValues();
+    S.values[sel] = d;
+    if (d !== S.solution[sel]) {
+      S.mistakes++;
+      const clash = PEERS[sel].find(p => S.values[p] === d);
+      const kind = clash != null ? "slip" : "guess";
+      S.log.push({ t: S.elapsed, i: sel, d, k: kind });
+      if (DB.coach) {
+        if (kind === "slip") {
+          const u = CELL_UNITS(sel).find(u => UNITS[u].includes(clash));
+          coachSay(`There's already a ${d} in ${uName(u)}. Before placing a number, check the square's row, column and box.`, [clash], { learn: null });
+        } else {
+          const opts = digitsOf(candsFrom(before)[sel]);
+          coachSay(`${d} isn't the answer here. This square could still be ${opts.join(", ")}. When a square has several options, add them as notes and look for a square that can only be one number.`, [sel]);
+        }
+      }
+    } else {
+      const tech = techniqueFor(before, sel, d);
+      S.log.push({ t: S.elapsed, i: sel, d, k: "ok", tech });
+      clearNotesAround(sel, d);
+      lastProgressAt = S.elapsed; nudged = false;
+      if (DB.coach && rank(tech) >= 2 && rank(tech) <= 4) coachSay(`Nice. That square needed a ${TECH[tech].name.toLowerCase()} to prove.`, [], { learn: tech });
+    }
+    cells[sel].classList.remove("pop"); void cells[sel].offsetWidth; cells[sel].classList.add("pop");
+    checkWin(); save(); render();
+  }
+  function clearNotesAround(i, d) { for (const p of PEERS[i]) S.notes[p] &= ~(1 << d); S.notes[i] = 0; }
+  function erase() {
+    if (S.won) return;
+    const targets = [...multi].filter(i => !S.puzzle[i] && (S.values[i] || S.notes[i]));
+    if (!targets.length) return;
+    hint = null; pushHistory();
+    targets.forEach(i => { S.values[i] = 0; S.notes[i] = 0; });
+    save(); render();
+  }
+  function undo() {
+    if (S.won || !history.length) return;
+    hint = null; const h = history.pop(); S.values = h.values; S.notes = h.notes; save(); render();
+  }
+  function autoNotes() {
+    if (S.won) return;
+    pushHistory();
+    const cand = candsFrom(S.values.map(d => d));
+    for (let i = 0; i < 81; i++) if (!S.values[i]) S.notes[i] = cand[i];
+    S.autoNotes = true; hint = null; save(); render();
+  }
+  function checkWin() {
+    if (!S.values.every((d, i) => d === S.solution[i])) return;
+    S.won = true; hint = null;
+    S.analysis = analyse(S);
+    const entry = Object.assign({ id: S.id, kind: "solve", at: new Date().toISOString(), level: S.level, daily: !!S.daily }, summaryOf(S.analysis));
+    HISTORY = HISTORY.filter(h => h.id !== entry.id).concat(entry);
+    saveHistory();
+  }
+
+  // =====================================================================
+  // Analysis
+  // =====================================================================
+  function analyse(G) {
+    const places = G.log.filter(e => e.k === "ok" || e.k === "hint");
+    const techFound = {}, techHinted = {}, singleGaps = [];
+    let prev = 0;
+    const gaps = places.map(e => { const gap = Math.max(0, e.t - prev); prev = e.t; return { gap, e }; });
+    for (const { gap, e } of gaps) {
+      if (e.k === "ok") { techFound[e.tech] = (techFound[e.tech] || 0) + 1; if (rank(e.tech) === 1) singleGaps.push(gap); }
+      else techHinted[e.tech] = (techHinted[e.tech] || 0) + 1;
+    }
+    const slips = G.log.filter(e => e.k === "slip").length;
+    const guesses = G.log.filter(e => e.k === "guess").length;
+    const stalls = gaps.filter(g => g.gap >= 60).sort((a, b) => b.gap - a.gap).slice(0, 3).map(g => ({ gap: g.gap, at: g.e.t - g.gap, i: g.e.i, tech: g.e.tech, hinted: g.e.k === "hint" }));
+    const avgSingle = singleGaps.length ? singleGaps.reduce((a, b) => a + b, 0) / singleGaps.length : null;
+
+    const lines = [];
+    let score = 100;
+    if (slips) { score -= slips * 4; lines.push(`−${slips * 4} for ${slips} number${slips > 1 ? "s" : ""} already in view`); }
+    if (guesses) { score -= guesses * 8; lines.push(`−${guesses * 8} for ${guesses} unproven guess${guesses > 1 ? "es" : ""}`); }
+    let hp = 0; for (const [t, n] of Object.entries(techHinted)) hp += n * (rank(t) <= 1 ? 6 : 3);
+    if (hp) { score -= hp; lines.push(`−${hp} for hints (basic hints cost more than advanced ones)`); }
+    const target = LEVELS[G.level].target;
+    if (G.elapsed > target) { const p = Math.min(20, Math.round((G.elapsed / target - 1) * 20)); if (p) { score -= p; lines.push(`−${p} for time over the ${fmtLong(target)} target`); } }
+    score = Math.max(0, Math.min(100, score));
+
+    return { time: G.elapsed, mistakes: G.mistakes, slips, guesses, hints: G.hintsUsed, techFound, techHinted, techNeeded: G.techNeeded, stalls, avgSingle, score, scoreLines: lines, autoNotes: !!G.autoNotes, level: G.level };
+  }
+  function summaryOf(a) {
+    return { time: a.time, mistakes: a.mistakes, slips: a.slips, guesses: a.guesses, hints: a.hints, score: a.score, techFound: a.techFound, techHinted: a.techHinted, techNeeded: a.techNeeded, avgSingle: a.avgSingle, stallMax: a.stalls.length ? a.stalls[0].gap : 0 };
+  }
+  const hardestOf = counts => Object.keys(counts || {}).reduce((a, t) => rank(t) > rank(a) ? t : a, "hidden");
+
+  // Turns one or more solves into concrete advice.
+  function tipsFrom(list) {
+    const tips = [];
+    const sum = k => list.reduce((a, h) => a + (h[k] || 0), 0);
+    const merge = k => list.reduce((acc, h) => { for (const [t, n] of Object.entries(h[k] || {})) acc[t] = (acc[t] || 0) + n; return acc; }, {});
+    const slips = sum("slips"), guesses = sum("guesses");
+    const hinted = merge("techHinted"), found = merge("techFound");
+    const advHinted = Object.keys(hinted).filter(t => rank(t) >= 2).sort((a, b) => hinted[b] - hinted[a]);
+    const basicHints = (hinted.hidden || 0) + (hinted.naked || 0);
+    if (guesses) tips.push({ text: `${guesses} mistake${guesses > 1 ? "s were guesses" : " was a guess"}: the number wasn't proven yet. When a square has two or three options, write them as notes and look for a square or number that has only one choice.` });
+    if (slips) tips.push({ text: `${slips} mistake${slips > 1 ? "s were numbers" : " was a number"} already in the same row, column or box. Before you commit, do a quick three-way check of the square's row, column and box.` });
+    for (const t of advHinted.slice(0, 2)) tips.push({ text: `You needed ${hinted[t] > 1 ? hinted[t] + " hints" : "a hint"} for a ${TECH[t].name.toLowerCase()}. Practise spotting this pattern in Learn.`, learn: t });
+    if (basicHints) tips.push({ text: `${basicHints} hint${basicHints > 1 ? "s were" : " was"} for basic singles. Try scanning one number at a time: find every 1 on the board, then check each box that is missing a 1. Repeat for 2 to 9.`, learn: "hidden" });
+    const singles = list.map(h => h.avgSingle).filter(x => x != null);
+    const avgS = singles.length ? singles.reduce((a, b) => a + b, 0) / singles.length : null;
+    if (avgS != null && avgS > 30) tips.push({ text: `On average a basic square took you ${fmtLong(avgS)}. Scanning by number (all the 1s, then all the 2s) is usually faster than staring at single squares.`, learn: "hidden" });
+    const adv = Object.keys(found).filter(t => rank(t) >= 2 && rank(t) <= 4);
+    if (adv.length && tips.length < 3) tips.push({ text: `You found ${adv.map(t => TECH[t].name.toLowerCase()).join(" and ")} moves without help. That's the skill that unlocks Hard puzzles.` });
+    if (!tips.length) {
+      const lv = list[list.length - 1] && list[list.length - 1].level;
+      const next = lv === "easy" ? "Medium" : lv === "medium" ? "Hard" : null;
+      tips.push({ text: next ? `Clean solve. You're ready to try ${next}.` : "Clean solve. To push further, try solving without Auto-notes, or study the X-Wing in Learn.", learn: next ? null : "xwing" });
+    }
+    return tips.slice(0, 4);
+  }
+
+  function techChips(found, hinted) {
+    const keys = TECH_KEYS.filter(t => (found && found[t]) || (hinted && hinted[t]));
+    if (!keys.length) return '<span class="chip">No moves recorded</span>';
+    return keys.map(t => {
+      const f = (found && found[t]) || 0, h = (hinted && hinted[t]) || 0, adv = rank(t) >= 2;
+      return (f ? `<span class="chip ${adv ? "adv" : ""}">${TECH[t].name} ×${f}</span>` : "") + (h ? `<span class="chip hint">${TECH[t].name} ×${h} with hint</span>` : "");
+    }).join("");
+  }
+  function neededChips(needed) {
+    return TECH_KEYS.filter(t => needed && needed[t]).map(t => `<span class="chip ${rank(t) >= 2 ? "adv" : ""}">${TECH[t].name} ×${needed[t]}</span>`).join("");
+  }
+  function tipsHTML(tips) {
+    return `<ul class="list tips">${tips.map(t => `<li><span>${t.text}</span>${t.learn ? `<button class="btn small" data-learn="${t.learn}">Learn</button>` : ""}</li>`).join("")}</ul>`;
+  }
+
+  function renderReview() {
+    const el = $("review");
+    el.hidden = !S.won;
+    if (!S.won) return;
+    if (!S.analysis) S.analysis = analyse(S);
+    const a = S.analysis;
+    const next = S.daily && LEVEL_KEYS.find(l => !(DB.games[dailyKey(l)] || {}).won);
+    const key = S.id + ":" + a.score;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    const placed = Object.values(a.techFound).reduce((x, y) => x + y, 0) + Object.values(a.techHinted).reduce((x, y) => x + y, 0);
+    el.innerHTML = `
+      <div class="review-head">
+        <div><span class="eyebrow">Solve review</span><h2>${S.daily ? `Daily ${LEVELS[S.level].label} solved` : `${LEVELS[S.level].label} solved`}</h2></div>
+        <div class="score"><b>${a.score}</b><small>Skill score</small></div>
+      </div>
+      <div class="figs">
+        <div class="fig"><b>${fmt(a.time)}</b><span>Time</span></div>
+        <div class="fig"><b>${a.mistakes}</b><span>Mistakes</span></div>
+        <div class="fig"><b>${a.hints}</b><span>Hints</span></div>
+        <div class="fig"><b>${placed ? fmtLong(a.time / placed) : "–"}</b><span>Per square</span></div>
+      </div>
+      ${a.scoreLines.length ? `<p class="breakdown">100 ${a.scoreLines.join(" · ")}</p>` : ""}
+      <div><h3>How you found the numbers</h3></div>
+      <div class="chips">${techChips(a.techFound, a.techHinted)}</div>
+      <div><h3>What this puzzle needed</h3><p class="sub">Hardest step: ${TECH[hardestOf(a.techNeeded)].name}</p></div>
+      <div class="chips">${neededChips(a.techNeeded)}</div>
+      ${a.stalls.length ? `<div><h3>Where you slowed down</h3></div><ul class="list">${a.stalls.map(s => `<li><span>${fmtLong(s.gap)} before ${where(s.i)} (at ${fmt(s.at)}). ${s.hinted ? "You used a hint; it" : "It"} needed a ${TECH[s.tech] ? TECH[s.tech].name.toLowerCase() : "single"}.</span></li>`).join("")}</ul>` : ""}
+      <div><h3>How to do better</h3></div>
+      ${tipsHTML(tipsFrom([Object.assign({ level: S.level }, summaryOf(a))]))}
+      <div class="row-btns">
+        <button class="btn primary" id="againBtn">${next ? `Try today's ${LEVELS[next].label}` : "New game"}</button>
+        <button class="btn" id="toStats">See all stats</button>
+      </div>`;
+    $("againBtn").onclick = () => { if (next) openDaily(next); else openPlay(S.daily ? DB.playLevel : S.level, true); };
+    $("toStats").onclick = () => setView("stats");
+  }
+
+  // =====================================================================
+  // Learn view
+  // =====================================================================
+  const lessonsEl = $("lessons");
+  const examples = {};
+  function mastery(t) {
+    let f = 0, h = 0;
+    for (const e of HISTORY) { f += (e.techFound || {})[t] || 0; h += (e.techHinted || {})[t] || 0; }
+    return { f, h };
+  }
+  function renderLessons() {
+    lessonsEl.innerHTML = TECH_KEYS.map(t => {
+      const T = TECH[t], m = mastery(t);
+      return `<article class="panel lesson" id="lesson-${t}">
+        <div class="lesson-head"><h3>${T.name}</h3><span class="tier">${T.tier}</span></div>
+        <p>${T.what}</p>
+        <p class="spot"><b>How to spot it:</b> ${T.spot}</p>
+        <span class="mastery">${m.f || m.h ? `In your games: found ${m.f} yourself · ${m.h} with a hint` : "Not seen in your games yet"}</span>
+        ${t === "beyond" ? "" : `<div class="row-btns"><button class="btn primary small" data-example="${t}">${examples[t] ? "New example" : "See an example"}</button></div>`}
+        <div class="example" id="ex-${t}" ${examples[t] ? "" : "hidden"}></div>
+      </article>`;
+    }).join("");
+    for (const t of Object.keys(examples)) drawExample(t);
+  }
+  function findExample(tech, done) {
+    let tries = 0;
+    (function attempt() {
+      for (let k = 0; k < 3; k++) {
+        tries++;
+        const { puzzle, solution } = generate(tech === "hidden" || tech === "naked" ? 30 : 23, Math.random);
+        const v = puzzle.slice(), cand = candsFrom(v);
+        for (let s = 0; s < 120; s++) {
+          const step = findStep(v, cand);
+          if (!step) break;
+          const filled = v.filter(Boolean).length;
+          if (step.tech === tech && (rank(tech) > 1 || filled > 34)) { done({ v: v.slice(), cand: cand.slice(), step, puzzle, solution }); return; }
+          applyStep(v, cand, step);
+        }
+      }
+      if (tries >= 90) { done(null); return; }
+      setTimeout(attempt, 0);
+    })();
+  }
+  function drawExample(t) {
+    const box = $("ex-" + t); if (!box) return;
+    const ex = examples[t];
+    box.hidden = false;
+    if (ex === "loading") { box.innerHTML = `<p class="sub">Searching fresh puzzles for a good example…</p>`; return; }
+    if (!ex) { box.innerHTML = `<p class="sub">Couldn't find one in this batch of puzzles. Tap New example to search again.</p>`; return; }
+    const s = ex.step, e = explain(s), stage = ex.stage;
+    const focus = new Set(stage >= 1 ? stepCells(s) : []);
+    const pattern = new Set(s.place ? (stage >= 2 ? [s.place[0]] : []) : stage >= 1 ? s.pattern : []);
+    const digs = stage >= 1 ? stepDigits(s) : null;
+    const elim = stage >= 2 && s.elim ? s.elim : [];
+    let h = '<div class="mini" role="img" aria-label="Example board">';
+    for (let i = 0; i < 81; i++) {
+      const cls = [`cell r${ROW(i)} c${COL(i)}`];
+      if (ex.puzzle[i]) cls.push("given");
+      if (focus.has(i)) cls.push("focus");
+      if (pattern.has(i)) cls.push(stage >= 2 && s.place ? "target" : "pat");
+      let inner = "";
+      if (ex.v[i]) inner = ex.v[i];
+      else if (stage >= 2 && s.place && s.place[0] === i) { inner = s.place[1]; cls.push("placed"); }
+      else inner = candHTML(ex.cand[i], i, elim, digs);
+      h += `<div class="${cls.join(" ")}">${inner}</div>`;
+    }
+    h += "</div>";
+    const text = stage === 0 ? `Can you find it? ${e.pointer}`
+      : stage === 1 ? (s.place ? `The highlighted squares are where to look. ${TECH[t].spot.split(". ")[0]}.` : e.detail.split(" That removes")[0])
+      : (s.place ? e.detail : `${e.detail.match(/That removes.*$/)[0]} The crossed-out numbers are the ones that can go.`);
+    box.innerHTML = h + `<div class="explain">${text}</div><div class="row-btns">${stage < 2 ? `<button class="btn primary small" data-stage="${t}">${stage === 0 ? "Show the pattern" : s.place ? "Show the answer" : "Show what it removes"}</button>` : ""}${stage > 0 ? `<button class="btn small" data-restart="${t}">Start over</button>` : ""}</div>`;
+  }
+  lessonsEl.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.example) {
+      const t = b.dataset.example;
+      examples[t] = "loading"; drawExample(t); b.textContent = "New example";
+      findExample(t, ex => { if (ex) ex.stage = 0; examples[t] = ex; drawExample(t); });
+    } else if (b.dataset.stage) { examples[b.dataset.stage].stage++; drawExample(b.dataset.stage); }
+    else if (b.dataset.restart) { examples[b.dataset.restart].stage = 0; drawExample(b.dataset.restart); }
+  });
+
+  // =====================================================================
+  // Stats view
+  // =====================================================================
+  const LV_COLOR = { easy: "var(--lv-easy)", medium: "var(--lv-medium)", hard: "var(--lv-hard)" };
+  function renderStats() {
+    $("syncLine").textContent = "Everything is saved on this device and works offline.";
+    const body = $("statsBody");
+    const H = HISTORY.slice().sort((a, b) => a.at < b.at ? -1 : 1);
+    if (!H.length) {
+      body.innerHTML = `<div class="panel empty"><h2>No solves yet</h2>Finish any puzzle and it will show up here: your time, mistakes, hints and skill score, which techniques you found yourself, and a short list of what to work on next.</div>`;
+      return;
+    }
+    const tiles = LEVEL_KEYS.map(l => {
+      const L = H.filter(h => h.level === l);
+      const times = L.map(h => h.time);
+      const last5 = L.slice(-5), scores = L.map(h => h.score).filter(s => s != null);
+      const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+      return `<div class="tile"><div class="lv"><span class="dot" style="background:${LV_COLOR[l]}"></span>${LEVELS[l].label}</div>
+        <dl><dt>Solves</dt><dd>${L.length}</dd>
+        <dt>Best</dt><dd>${L.length ? fmt(Math.min(...times)) : "–"}</dd>
+        <dt>Avg (last 5)</dt><dd>${last5.length ? fmt(avg(last5.map(h => h.time))) : "–"}</dd>
+        <dt>Avg score</dt><dd>${scores.length ? Math.round(avg(scores)) : "–"}</dd></dl></div>`;
+    }).join("");
+
+    const recent = H.slice(-24);
+    const maxT = Math.max(...recent.map(h => h.time), 60);
+    const stepM = [1, 2, 5, 10, 15, 20, 30, 60].find(s => maxT / 60 / s <= 4) || 60;
+    const top = Math.ceil(maxT / 60 / stepM) * stepM * 60;
+    let grid = "";
+    for (let m = 0; m <= top / 60; m += stepM) grid += `<div class="gridline" style="bottom:${(m * 60 / top) * 100}%"><span>${m}m</span></div>`;
+    const bars = recent.map(h => `<div class="bar" style="height:${Math.max(2, h.time / top * 100)}%;background:${LV_COLOR[h.level]}" title="${LEVELS[h.level].label} · ${fmt(h.time)} · ${new Date(h.at).toLocaleDateString()}"></div>`).join("");
+
+    const skills = TECH_KEYS.filter(t => t !== "beyond").map(t => {
+      const m = mastery(t), tot = m.f + m.h;
+      return `<div class="skill"><span>${TECH[t].name}</span><div class="meter"><i style="width:${tot ? Math.round(m.f / tot * 100) : 0}%"></i></div><small>${tot ? `${m.f} found · ${m.h} hint${m.h === 1 ? "" : "s"}` : "not seen yet"}</small></div>`;
+    }).join("");
+
+    const rows = H.slice(-15).reverse().map(h => `<tr><td>${new Date(h.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</td><td><span class="dot" style="display:inline-block;background:${LV_COLOR[h.level]}"></span> ${LEVELS[h.level].label}${h.daily ? " · daily" : ""}</td><td class="n">${fmt(h.time)}</td><td class="n">${h.mistakes}</td><td class="n">${h.hints}</td><td class="n">${h.score == null ? "–" : h.score}</td><td>${TECH[hardestOf(h.techNeeded)].name}</td></tr>`).join("");
+
+    body.innerHTML = `
+      <div><h2>Your progress</h2><p class="sub">${H.length} solve${H.length === 1 ? "" : "s"} recorded</p></div>
+      <div class="tiles">${tiles}</div>
+      <div class="panel">
+        <h3>Solve times, most recent ${recent.length}</h3>
+        <div class="chart">${grid}${bars}</div>
+        <div class="legend">${LEVEL_KEYS.map(l => `<span><span class="dot" style="background:${LV_COLOR[l]}"></span>${LEVELS[l].label}</span>`).join("")}</div>
+      </div>
+      <div class="panel">
+        <h3>Skills</h3>
+        <p class="sub">The bar shows how often you found each technique yourself rather than with a hint.</p>
+        ${skills}
+      </div>
+      <div class="panel">
+        <h3>What to work on</h3>
+        <p class="sub">Based on your last ${Math.min(10, H.length)} solve${H.length === 1 ? "" : "s"}.</p>
+        ${tipsHTML(tipsFrom(H.slice(-10)))}
+      </div>
+      <div class="panel">
+        <h3>Recent solves</h3>
+        <div class="tablewrap"><table><thead><tr><th>Date</th><th>Level</th><th class="n">Time</th><th class="n">Mistakes</th><th class="n">Hints</th><th class="n">Score</th><th>Hardest step</th></tr></thead><tbody>${rows}</tbody></table></div>
+      </div>`;
+  }
+
+  // ---------- Export / import ----------
+  function ioMsg(text, err) { const el = $("ioMsg"); el.textContent = text; el.classList.toggle("err", !!err); }
+  $("exportBtn").onclick = () => {
+    const data = { app: "inkgrid-sudoku", version: 1, exportedAt: new Date().toISOString(), history: HISTORY, db: DB };
+    const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+    const name = `inkgrid-stats-${todayKey()}.json`;
+    const file = typeof File === "function" ? new File([blob], name, { type: "application/json" }) : null;
+    // On phones, the share sheet is the easiest way to send the file to another device.
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: "Ink Grid stats" })
+        .then(() => ioMsg(`Exported ${HISTORY.length} solve${HISTORY.length === 1 ? "" : "s"}.`))
+        .catch(err => { if (err && err.name !== "AbortError") downloadBlob(blob, name); });
+      return;
+    }
+    downloadBlob(blob, name);
+  };
+  function downloadBlob(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    ioMsg(`Saved ${name}. Open it on your other device with Import stats.`);
+  }
+  $("importFile").onchange = e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      let data;
+      try { data = JSON.parse(r.result); } catch (err) { ioMsg("That file couldn't be read. Choose a file made with Export stats.", true); return; }
+      if (!data || data.app !== "inkgrid-sudoku" || !Array.isArray(data.history)) { ioMsg("That isn't an Ink Grid stats file. Choose a file made with Export stats.", true); return; }
+      const known = new Set(HISTORY.map(h => h.id));
+      const added = data.history.filter(h => h && h.id && !known.has(h.id));
+      HISTORY = HISTORY.concat(added).sort((a, b) => a.at < b.at ? -1 : 1);
+      saveHistory();
+      if (data.db && data.db.games) {
+        for (const [k, g] of Object.entries(data.db.games)) DB.games[k] = betterGame(DB.games[k], normalizeGame(g));
+        save();
+        reopenCurrent();
+      }
+      renderStats();
+      ioMsg(added.length ? `Imported ${added.length} new solve${added.length === 1 ? "" : "s"}.` : "Already up to date. No new solves in that file.");
+    };
+    r.onerror = () => ioMsg("That file couldn't be read. Try again.", true);
+    r.readAsText(f);
+  };
+
+  // =====================================================================
+  // Views & controls
+  // =====================================================================
+  function setView(v) {
+    view = v;
+    for (const k of ["play", "learn", "stats"]) {
+      $("view-" + k).hidden = k !== v;
+      $("tab-" + k).setAttribute("aria-selected", String(k === v));
+    }
+    $("meta").style.visibility = v === "play" ? "visible" : "hidden";
+    if (v === "learn") renderLessons();
+    if (v === "stats") renderStats();
+    window.scrollTo(0, 0);
+  }
+  function openLesson(t) {
+    setView("learn");
+    const el = $("lesson-" + t);
+    if (el) el.scrollIntoView({ block: "start" });
+  }
+  $("tab-play").onclick = () => setView("play");
+  $("tab-learn").onclick = () => setView("learn");
+  $("tab-stats").onclick = () => setView("stats");
+  document.addEventListener("click", e => { const b = e.target.closest("[data-learn]"); if (b) openLesson(b.dataset.learn); });
+
+  $("undoBtn").onclick = undo;
+  $("eraseBtn").onclick = erase;
+  $("hintBtn").onclick = hintStep;
+  $("autoBtn").onclick = autoNotes;
+  $("hintMore").onclick = () => { const st = hint && hint.steps[hint.step - 1]; if (st && st.action === "hint") { hint = null; } hintStep(); };
+  $("hintLearn").onclick = () => openLesson(hint.learn);
+  $("hintClose").onclick = () => { hint = null; render(); };
+  $("notesBtn").onclick = () => { notesMode = !notesMode; render(); };
+  $("selectBtn").onclick = () => { selectMode = !selectMode; if (!selectMode) multi = new Set([sel]); render(); };
+  $("coachToggle").onchange = e => { DB.coach = e.target.checked; save(); };
+  $("modeDaily").onclick = () => openDaily(DB.dailyLevel);
+  $("modePlay").onclick = () => openPlay(DB.playLevel, false);
+
+  function requestNew(level) {
+    const g = DB.games.play;
+    const started = g && !g.won && g.values.some((d, i) => d && !g.puzzle[i]);
+    if (!started) { openPlay(level, true); return; }
+    pendingLevel = level;
+    $("confirmLevel").textContent = LEVELS[level].label;
+    $("confirm").hidden = false;
+  }
+  document.querySelectorAll("#playLevels button").forEach(b => b.onclick = () => { DB.playLevel = b.dataset.l; render(); requestNew(b.dataset.l); });
+  $("newBtn").onclick = () => requestNew(DB.playLevel);
+  $("confirmYes").onclick = () => openPlay(pendingLevel, true);
+  $("confirmNo").onclick = () => { $("confirm").hidden = true; if (DB.games.play) DB.playLevel = DB.games.play.level; render(); };
+
+  document.addEventListener("keydown", e => {
+    if (view !== "play" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.tagName === "INPUT") return;
+    const k = e.key, r = ROW(sel), c = COL(sel);
+    if (/^[1-9]$/.test(k)) { input(+k); e.preventDefault(); }
+    else if (k === "Backspace" || k === "Delete" || k === "0") { erase(); e.preventDefault(); }
+    else if (k === "n" || k === "N") { notesMode = !notesMode; render(); }
+    else if (k === "z" || k === "Z") undo();
+    else if (k === "h" || k === "H") hintStep();
+    else if (k === "Escape") { multi = new Set([sel]); hint = null; render(); }
+    else if (k.startsWith("Arrow")) {
+      const nr = k === "ArrowUp" ? (r + 8) % 9 : k === "ArrowDown" ? (r + 1) % 9 : r;
+      const nc = k === "ArrowLeft" ? (c + 8) % 9 : k === "ArrowRight" ? (c + 1) % 9 : c;
+      sel = nr * 9 + nc;
+      if (e.shiftKey) multi.add(sel); else multi = new Set([sel]);
+      render(); e.preventDefault();
+    }
+  });
+
+  setInterval(() => {
+    if (!S || document.hidden) return;
+    if (S.daily && S.date !== todayKey() && S.won) { openDaily(DB.dailyLevel); return; }
+    if (S.won) return;
+    S.elapsed++; $("time").textContent = fmt(S.elapsed);
+    if (S.elapsed % 5 === 0) save();
+    // Coach nudge after 90 seconds without progress
+    if (DB.coach && !nudged && !hint && S.elapsed - lastProgressAt >= 90) {
+      nudged = true;
+      const res = nextMove(correctValues(), S.solution);
+      if (res) {
+        const t = res.chain.length ? res.chain[0].tech : res.place.tech;
+        coachSay(`Stuck? The next step needs a ${TECH[t].name.toLowerCase()}. ${TECH[t].spot.split(". ")[0]}.`, []);
+        hint.steps[0].next = "Show me"; hint.steps[0].action = "hint"; hint.learn = t;
+        if (view === "play") render();
+      }
+    }
+  }, 1000);
+  // Save when the app is sent to the background (phones may close it without warning).
+  document.addEventListener("visibilitychange", () => { if (document.hidden && S) save(); });
+
+  reopenCurrent();
+
+  // Offline support
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+})();
+</script>
+</body>
+</html>
