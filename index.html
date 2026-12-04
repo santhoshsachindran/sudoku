@@ -28,8 +28,10 @@
   --line-strong: #2a3554;
   --accent: #2f4fd8;
   --accent-soft: #dfe5fb;
-  --peer: #eef1f8;
-  --same: #c9d3f7;
+  --peer: #e2e7f3;
+  --same: #c3cff8;
+  --sel: #b9c8fb;
+  --box-alt: #f0f2f7;
   --focus: #fff1c7;
   --focus-ink: #8a5a00;
   --error: #c4313b;
@@ -47,9 +49,10 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f131b; --paper: #171c27; --ink: #e5e9f3; --muted: #8b94ab;
-    --line: #2b3242; --line-strong: #8590ad; --accent: #8ea4ff; --accent-soft: #232c4a;
-    --peer: #1d2331; --same: #2e3a66; --focus: #3a3218; --focus-ink: #f2c55c;
+    --bg: #0d1017; --paper: #151a24; --ink: #f2f4f9; --muted: #9aa3b8;
+    --line: #2f3747; --line-strong: #aab4cc; --accent: #8ea4ff; --accent-soft: #263257;
+    --peer: #253049; --same: #33447c; --sel: #4a5fae; --box-alt: #1c2230;
+    --focus: #3a3218; --focus-ink: #f2c55c;
     --error: #ff7b83; --error-soft: #3a1f25; --good: #5fd3a2; --good-soft: #17352a;
     --lv-easy: #5fd3a2; --lv-medium: #8ea4ff; --lv-hard: #c99af0;
     color-scheme: dark;
@@ -64,7 +67,7 @@ body {
   font: 14px var(--font-display);
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 20px 32px;
+  padding-block: 12px calc(84px + env(safe-area-inset-bottom, 0px));
   -webkit-tap-highlight-color: transparent;
 }
 [hidden] { display: none !important; }
@@ -123,34 +126,37 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 .switch input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 
 /* ---------- board ---------- */
+/* Every row and column is an equal ninth, whatever is (or isn't) inside the squares. */
 .board, .mini {
-  display: grid; grid-template-columns: repeat(9, 1fr);
-  aspect-ratio: 1; width: 100%; max-width: 100%;
-  background: var(--paper); border: 2.5px solid var(--line-strong); border-radius: 6px; overflow: hidden;
+  display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(9, minmax(0, 1fr));
+  aspect-ratio: 1; width: 100%; max-width: 100%; margin: 0 auto;
+  background: var(--paper); border: 3px solid var(--line-strong); border-radius: 6px; overflow: hidden;
   user-select: none; -webkit-user-select: none;
 }
 .board { touch-action: none; }
 .cell {
   position: relative; border: 0; padding: 0; margin: 0; background: var(--paper); color: var(--accent);
-  font: 500 clamp(1.1rem, 5.6vw, 1.7rem) var(--font-num);
+  font: 400 var(--cell-font, clamp(1.1rem, 5.6vw, 1.7rem)) var(--font-num);
   border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
-  display: flex; align-items: center; justify-content: center; cursor: pointer; min-width: 0;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; min-width: 0; min-height: 0; overflow: hidden;
 }
 .mini .cell { font-size: clamp(0.9rem, 4.4vw, 1.35rem); cursor: default; }
-.cell.c2, .cell.c5 { border-right: 2px solid var(--line-strong); }
+.cell.alt { background: var(--box-alt); }
+.cell.c2, .cell.c5 { border-right: 3px solid var(--line-strong); }
 .cell.c8 { border-right: 0; }
-.cell.r2, .cell.r5 { border-bottom: 2px solid var(--line-strong); }
+.cell.r2, .cell.r5 { border-bottom: 3px solid var(--line-strong); }
 .cell.r8 { border-bottom: 0; }
-.cell.given { color: var(--ink); }
+/* Printed numbers are bold and plain; your numbers are lighter and blue, so they differ even in greyscale. */
+.cell.given { color: var(--ink); font-weight: 500; }
 .cell.peer { background: var(--peer); }
 .cell.same { background: var(--same); }
-.cell.multi { background: var(--accent-soft); }
+.cell.multi { background: var(--sel); }
 .cell.focus { background: var(--focus); }
 .cell.pat { box-shadow: inset 0 0 0 2px var(--focus-ink); }
-.cell.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.cell.sel { background: var(--sel); box-shadow: inset 0 0 0 3px var(--ink); }
 .cell.target { box-shadow: inset 0 0 0 3px var(--focus-ink); }
-.cell.wrong { color: var(--error); background: var(--error-soft); }
-.cell.sel.wrong { box-shadow: inset 0 0 0 2px var(--error); }
+.cell.wrong { color: var(--error); background: var(--error-soft); text-decoration: underline wavy; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.cell.sel.wrong { box-shadow: inset 0 0 0 3px var(--error); }
 .cell.hinted, .cell.placed { color: var(--good); }
 .cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .notes {
@@ -176,13 +182,44 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 .hintbar .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .hintbar .btn { padding: 7px 12px; }
 
-.tools { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .tool {
-  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px;
   border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 10px;
-  font: 600 0.74rem var(--font-display); cursor: pointer; min-width: 0; text-align: center;
+  font: 600 0.72rem var(--font-display); cursor: pointer; min-width: 0; text-align: center; white-space: nowrap;
 }
-.tool svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- game bar, picker, bottom tabs ---------- */
+.gamebar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.picker-btn {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px;
+  padding: 7px 12px 7px 14px; font: 600 0.9rem var(--font-display); cursor: pointer;
+}
+.picker-btn .pk-mode { color: var(--muted); font-weight: 600; }
+.picker-btn b { font-weight: 800; }
+.picker-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; transition: transform 0.15s; }
+.picker-btn[aria-expanded="true"] { border-color: var(--ink); }
+.picker-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.picker { gap: 12px; padding: 12px; }
+.picker .date { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.level[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); box-shadow: none; }
+.level[aria-pressed="true"] small { color: var(--paper); opacity: 0.8; }
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  background: var(--paper); border-top: 1px solid var(--line);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.tabbar button {
+  border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 7px;
+  font: 700 0.72rem var(--font-display); border-top: 3px solid transparent; margin-top: -1px;
+}
+.tabbar svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar button[aria-selected="true"] { color: var(--ink); border-top-color: var(--accent); }
 .tool[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .selinfo { margin: 0; font-size: 0.82rem; color: var(--accent); font-weight: 600; min-height: 1.2em; }
 
@@ -265,8 +302,7 @@ th.n { text-align: right; }
 
 @media (prefers-reduced-motion: reduce) { .cell.pop { animation: none; } }
 @media (max-width: 440px) {
-  .pad { gap: 4px; } h1 { font-size: 1.7rem; } .level { padding: 9px 10px; }
-  .tools { grid-template-columns: repeat(3, 1fr); }
+  .pad { gap: 4px; } .level { padding: 9px 10px; } .tools { gap: 4px; }
   .figs { grid-template-columns: repeat(2, 1fr); }
   .tiles { grid-template-columns: 1fr; }
 }
@@ -274,46 +310,40 @@ th.n { text-align: right; }
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <div>
-      <h1>Ink Grid<span>.</span></h1>
-      <p class="sub" id="sub"></p>
-    </div>
-    <div class="meta" id="meta">
-      <span>Time <b id="time">00:00</b></span>
-      <span>Mistakes <b id="mistakes">0</b></span>
-    </div>
-  </header>
-
-  <nav class="tabs" role="tablist">
-    <button role="tab" id="tab-play" aria-selected="true">Play</button>
-    <button role="tab" id="tab-learn" aria-selected="false">Learn</button>
-    <button role="tab" id="tab-stats" aria-selected="false">Stats</button>
-  </nav>
-
   <!-- ================= PLAY ================= -->
   <section class="view" id="view-play">
-    <div class="modes" role="group" aria-label="Game mode">
-      <button id="modeDaily" aria-pressed="true">Daily puzzle</button>
-      <button id="modePlay" aria-pressed="false">New game</button>
-    </div>
-
-    <div class="levels" id="dailyLevels"></div>
-
-    <div class="quick" id="quick" hidden>
-      <div class="seg" role="group" aria-label="Level" id="playLevels">
-        <button data-l="easy">Easy</button>
-        <button data-l="medium">Medium</button>
-        <button data-l="hard">Hard</button>
+    <div class="gamebar" id="gamebar">
+      <button class="picker-btn" id="pickerBtn" aria-expanded="false" aria-controls="picker">
+        <span class="pk-mode" id="pkMode">Daily</span><b id="pkLevel">Easy</b>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="meta" id="meta">
+        <span>Time <b id="time">00:00</b></span>
+        <span>Mistakes <b id="mistakes">0</b></span>
       </div>
-      <span class="spacer"></span>
-      <button class="btn primary" id="newBtn">New puzzle</button>
     </div>
 
-    <div class="confirm" id="confirm" hidden>
-      <span>Start a new <b id="confirmLevel"></b> puzzle? This one will be replaced.</span>
-      <button class="btn primary" id="confirmYes">Start new</button>
-      <button class="btn" id="confirmNo">Keep playing</button>
+    <div class="panel picker" id="picker" hidden>
+      <div class="modes" role="group" aria-label="Game mode">
+        <button id="modeDaily" aria-pressed="true">Daily puzzle</button>
+        <button id="modePlay" aria-pressed="false">New game</button>
+      </div>
+      <p class="date" id="sub"></p>
+      <div class="levels" id="dailyLevels"></div>
+      <div class="quick" id="quick" hidden>
+        <div class="seg" role="group" aria-label="Level" id="playLevels">
+          <button data-l="easy">Easy</button>
+          <button data-l="medium">Medium</button>
+          <button data-l="hard">Hard</button>
+        </div>
+        <span class="spacer"></span>
+        <button class="btn primary" id="newBtn">New puzzle</button>
+      </div>
+      <div class="confirm" id="confirm" hidden>
+        <span>Start a new <b id="confirmLevel"></b> puzzle? This one will be replaced.</span>
+        <button class="btn primary" id="confirmYes">Start new</button>
+        <button class="btn" id="confirmNo">Keep playing</button>
+      </div>
     </div>
 
     <div class="panel" id="review" hidden></div>
@@ -336,8 +366,8 @@ th.n { text-align: right; }
       <button class="tool" id="undoBtn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
       <button class="tool" id="eraseBtn"><svg viewBox="0 0 24 24"><path d="m7 21-4-4L14 6l7 7-8 8H7Z"/><path d="M21 21H7"/><path d="m9 11 6 6"/></svg>Erase</button>
       <button class="tool" id="notesBtn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Notes</button>
-      <button class="tool" id="selectBtn" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7M17.5 14v7"/></svg>Multi-select</button>
-      <button class="tool" id="autoBtn"><svg viewBox="0 0 24 24"><path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4z"/><path d="m14 14 2 6 1.5-2.5L20 16Z"/></svg>Auto-notes</button>
+      <button class="tool" id="selectBtn" aria-pressed="false" aria-label="Multi-select"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7M17.5 14v7"/></svg>Select</button>
+      <button class="tool" id="autoBtn" aria-label="Auto-notes"><svg viewBox="0 0 24 24"><path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4z"/><path d="m14 14 2 6 1.5-2.5L20 16Z"/></svg>Auto</button>
       <button class="tool" id="hintBtn"><svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2Z"/></svg>Hint</button>
     </div>
 
@@ -346,7 +376,7 @@ th.n { text-align: right; }
 
     <label class="switch"><input type="checkbox" id="coachToggle"> Coach tips while I play (explains mistakes, nudges when I'm stuck)</label>
 
-    <p class="help">Notes on many squares: drag across the board, or turn on Multi-select and tap squares, then tap numbers. Auto-notes fills in every possible number for you. Keyboard: arrows to move (<kbd>Shift</kbd> to add squares), <kbd>1</kbd>–<kbd>9</kbd> to fill, <kbd>N</kbd> notes, <kbd>H</kbd> hint, <kbd>Del</kbd> erase, <kbd>Z</kbd> undo.</p>
+    <p class="help">Tap the level button at the top to switch between the daily puzzles and a new game. Notes on many squares: drag across the board, or turn on Select and tap squares, then tap numbers. Auto fills in every possible note for you. Keyboard: arrows to move (<kbd>Shift</kbd> to add squares), <kbd>1</kbd>–<kbd>9</kbd> to fill, <kbd>N</kbd> notes, <kbd>H</kbd> hint, <kbd>Del</kbd> erase, <kbd>Z</kbd> undo.</p>
   </section>
 
   <!-- ================= LEARN ================= -->
@@ -374,6 +404,12 @@ th.n { text-align: right; }
     <p class="sync" id="syncLine"></p>
   </section>
 </div>
+
+<nav class="tabbar" role="tablist" aria-label="Sections">
+  <button role="tab" id="tab-play" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>Play</button>
+  <button role="tab" id="tab-learn" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M2 6.5 12 3l10 3.5-10 3.5Z"/><path d="M6 8.5V14c0 1.7 2.7 3 6 3s6-1.3 6-3V8.5"/></svg>Learn</button>
+  <button role="tab" id="tab-stats" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Stats</button>
+</nav>
 
 <script>
 (() => {
@@ -721,6 +757,7 @@ th.n { text-align: right; }
     if (forceNew || !DB.games.play) DB.games.play = newGame(level, false);
     else DB.playLevel = DB.games.play.level;
     load();
+    if (forceNew) { setPicker(false); window.scrollTo(0, 0); }
   }
   function reopenCurrent() {
     if (DB.mode === "play" && DB.games.play) openPlay(DB.games.play.level, false);
@@ -742,7 +779,7 @@ th.n { text-align: right; }
   const cells = [];
   for (let i = 0; i < 81; i++) {
     const b = document.createElement("button");
-    b.className = `cell r${ROW(i)} c${COL(i)}`;
+    b.className = `cell r${ROW(i)} c${COL(i)}${BOX(i) % 2 ? " alt" : ""}`;
     b.id = "cell-" + i; b.dataset.i = i;
     b.setAttribute("role", "gridcell");
     b.addEventListener("click", e => { if (e.detail === 0) { sel = i; multi = new Set([i]); render(); } });
@@ -761,7 +798,7 @@ th.n { text-align: right; }
     const b = document.createElement("button");
     b.className = "level"; b.id = "daily-" + l;
     b.innerHTML = `<strong>${LEVELS[l].label}</strong><small></small>`;
-    b.addEventListener("click", () => openDaily(l));
+    b.addEventListener("click", () => { openDaily(l); setPicker(false); });
     dailyEl.appendChild(b); return b;
   });
 
@@ -855,7 +892,9 @@ th.n { text-align: right; }
       b.querySelector("small").textContent = !g ? "Not started" : g.won ? "✓ Solved " + fmt(g.elapsed) : "In progress";
     });
     document.querySelectorAll("#playLevels button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.l === DB.playLevel)));
-    $("sub").textContent = daily ? `Daily ${LEVELS[S.level].label} · ${todayLabel()}` : `New game · ${LEVELS[S.level].label}`;
+    $("sub").textContent = daily ? `Today's puzzles · ${todayLabel()}. New ones at midnight.` : "A brand-new puzzle every time. Pick a level, then tap New puzzle.";
+    $("pkMode").textContent = daily ? "Daily" : "New game";
+    $("pkLevel").textContent = LEVELS[S.level].label;
     $("mistakes").textContent = S.mistakes;
     $("notesBtn").setAttribute("aria-pressed", String(notesMode));
     $("selectBtn").setAttribute("aria-pressed", String(selectMode));
@@ -877,7 +916,31 @@ th.n { text-align: right; }
     }
     renderReview();
     $("time").textContent = fmt(S.elapsed);
+    fitBoard();
   }
+
+  // Size the board so the board, tools and number pad all fit on one screen without scrolling.
+  function fitBoard() {
+    if (view !== "play") return;
+    const wrapW = document.querySelector(".wrap").clientWidth;
+    const top = boardEl.getBoundingClientRect().top + window.scrollY;
+    const below = padEl.getBoundingClientRect().bottom - boardEl.getBoundingClientRect().bottom;
+    const nav = document.querySelector(".tabbar").offsetHeight;
+    const avail = window.innerHeight - top - below - nav - 12;
+    const size = Math.round(Math.max(260, Math.min(wrapW, avail)));
+    if (boardEl.style.width !== size + "px") boardEl.style.width = size + "px";
+    boardEl.style.setProperty("--cell-font", Math.round(size / 9 * 0.56) + "px");
+  }
+  window.addEventListener("resize", () => fitBoard());
+
+  // Level picker: hidden until you tap the button, so the board gets the screen.
+  function setPicker(open) {
+    $("picker").hidden = !open;
+    $("pickerBtn").setAttribute("aria-expanded", String(open));
+    if (!open) $("confirm").hidden = true;
+    fitBoard();
+  }
+  $("pickerBtn").onclick = () => setPicker($("picker").hidden);
 
   function candHTML(mask, i, elim, digits) {
     const x = new Set((elim || []).filter(e => e[0] === i).map(e => e[1]));
@@ -1206,7 +1269,7 @@ th.n { text-align: right; }
     const elim = stage >= 2 && s.elim ? s.elim : [];
     let h = '<div class="mini" role="img" aria-label="Example board">';
     for (let i = 0; i < 81; i++) {
-      const cls = [`cell r${ROW(i)} c${COL(i)}`];
+      const cls = [`cell r${ROW(i)} c${COL(i)}${BOX(i) % 2 ? " alt" : ""}`];
       if (ex.puzzle[i]) cls.push("given");
       if (focus.has(i)) cls.push("focus");
       if (pattern.has(i)) cls.push(stage >= 2 && s.place ? "target" : "pat");
@@ -1352,10 +1415,10 @@ th.n { text-align: right; }
       $("view-" + k).hidden = k !== v;
       $("tab-" + k).setAttribute("aria-selected", String(k === v));
     }
-    $("meta").style.visibility = v === "play" ? "visible" : "hidden";
     if (v === "learn") renderLessons();
     if (v === "stats") renderStats();
     window.scrollTo(0, 0);
+    if (v === "play") fitBoard();
   }
   function openLesson(t) {
     setView("learn");
@@ -1434,6 +1497,9 @@ th.n { text-align: right; }
   document.addEventListener("visibilitychange", () => { if (document.hidden && S) save(); });
 
   reopenCurrent();
+  window.scrollTo(0, 0);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitBoard);
+  window.addEventListener("load", fitBoard);
 
   // Offline support
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
