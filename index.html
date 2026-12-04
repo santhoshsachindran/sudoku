@@ -300,6 +300,30 @@ th.n { text-align: right; }
 .iomsg { font-size: 0.82rem; margin: 0; color: var(--good); min-height: 1.2em; }
 .iomsg.err { color: var(--error); }
 
+/* ---------- moments from your game & watch-a-solve ---------- */
+button.chip { border: 0; cursor: pointer; }
+.chip.link { display: inline-flex; align-items: center; gap: 5px; }
+.chip.link::after { content: "›"; opacity: 0.7; font-size: 1.1em; line-height: 1; }
+.chips-note { margin: -6px 0 0; font-size: 0.78rem; color: var(--muted); }
+.stall { border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.moment { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.moment-head, .watch-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.moment h4 { margin: 0; font-size: 0.95rem; }
+.count { font: 500 0.75rem var(--font-num); color: var(--muted); }
+.moment .mini, .watch .mini { max-width: 440px; }
+.example .explain, .moment .explain { background: var(--focus); border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; line-height: 1.45; font-weight: 500; }
+#watchBody { display: flex; flex-direction: column; gap: 10px; }
+.progress { height: 4px; background: var(--peer); border-radius: 99px; overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); }
+.thinking { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.thinking li { display: flex; flex-direction: column; gap: 2px; font-size: 0.92rem; line-height: 1.45; padding: 8px 10px; border-radius: 10px; background: var(--peer); }
+.thinking li.why { background: var(--focus); }
+.thinking li.result { background: var(--good-soft); }
+.thinking .lbl { font: 500 0.66rem var(--font-num); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.watch-ctrl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.watch-ctrl select { font: 600 0.78rem var(--font-display); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; }
+.btn[disabled] { opacity: 0.4; cursor: default; }
+
 @media (prefers-reduced-motion: reduce) { .cell.pop { animation: none; } }
 @media (max-width: 440px) {
   .pad { gap: 4px; } .level { padding: 9px 10px; } .tools { gap: 4px; }
@@ -383,7 +407,19 @@ th.n { text-align: right; }
   <section class="view" id="view-learn" hidden>
     <div>
       <h2>Techniques, from first steps to advanced</h2>
-      <p class="sub">Each example comes from a freshly generated puzzle. Small grey numbers are the candidates still possible in each square.</p>
+      <p class="sub">Small grey numbers are the candidates still possible in each square. Tap a technique in a solve review to see the exact moments it applied in your game.</p>
+    </div>
+    <div class="panel watch" id="watch">
+      <div class="lesson-head"><h3>Watch a solve</h3><span class="tier">Step by step</span></div>
+      <p class="sub" style="margin:0">See a puzzle solved one move at a time, with the reasoning behind every move. Pause, step back, or jump to the next advanced move.</p>
+      <div class="row-btns">
+        <div class="seg" role="group" aria-label="Level to watch" id="watchLevels">
+          <button data-wl="easy">Easy</button><button data-wl="medium">Medium</button><button data-wl="hard">Hard</button>
+        </div>
+        <button class="btn primary" id="watchNew">Watch a new puzzle</button>
+        <button class="btn" id="watchMine" hidden>Watch my last solve</button>
+      </div>
+      <div id="watchBody" hidden></div>
     </div>
     <div class="view" id="lessons"></div>
   </section>
@@ -659,7 +695,7 @@ th.n { text-align: right; }
     const T = TECH[s.tech];
     if (s.tech === "hidden") { const [i, d] = s.place; return {
       pointer: `Look at ${uName(s.unit)}. The number ${d} fits in only one square there.`,
-      detail: `It goes at ${where(i)}. Every other empty square in ${uName(s.unit)} already sees a ${d} in its row, column or box.` }; }
+      detail: `It goes at ${where(i)}. Every other empty square in ${uName(s.unit)} already sees ${aN(d)} in its row, column or box.` }; }
     if (s.tech === "naked") { const [i, d] = s.place; return {
       pointer: `Look at row ${ROW(i) + 1}. One empty square there has only one number that fits.`,
       detail: `At ${where(i)}, the row, column and box already use every number except ${d}.` }; }
@@ -696,6 +732,152 @@ th.n { text-align: right; }
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const fmt = t => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.round(t) % 60).padStart(2, "0")}`;
   const fmtLong = t => t >= 60 ? `${Math.floor(t / 60)}m ${String(Math.round(t) % 60).padStart(2, "0")}s` : `${Math.round(t)}s`;
+  const aN = d => (d === 8 ? "an " : "a ") + d;
+  const andList = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0] || "";
+
+  // =====================================================================
+  // Step-by-step solving with the reasoning for each move
+  // =====================================================================
+  function contradiction(v, cand) {
+    for (let i = 0; i < 81; i++) if (!v[i] && !cand[i]) return { cell: i };
+    for (let u = 0; u < 27; u++) for (let d = 1; d <= 9; d++) {
+      if (UNITS[u].some(i => v[i] === d)) continue;
+      if (!UNITS[u].some(i => !v[i] && (cand[i] & (1 << d)))) return { unit: u, d };
+    }
+    return null;
+  }
+  // Suppose square i were o: follow the moves that forces and look for an impossible board.
+  function tryOption(v0, cand0, i, o) {
+    const v = v0.slice(), cand = cand0.slice();
+    applyStep(v, cand, { place: [i, o] });
+    for (let k = 0; k < 81; k++) {
+      const c = contradiction(v, cand); if (c) return c;
+      const s = findStep(v, cand); if (!s) return null;
+      applyStep(v, cand, s);
+    }
+    return null;
+  }
+  function beyondStep(v, cand, solution, at) {
+    let best = at != null ? at : -1;
+    if (best < 0) { let bn = 10; for (let i = 0; i < 81; i++) if (!v[i]) { const n = popcount(cand[i]); if (n < bn) { bn = n; best = i; } } }
+    const d = solution[best], options = digitsOf(cand[best]);
+    const trials = options.filter(o => o !== d).map(o => ({ o, c: tryOption(v, cand, best, o) }));
+    return { tech: "beyond", place: [best, d], options, trials };
+  }
+  // The whole solve, one move at a time, with the board as it was before each move.
+  function solvePath(puzzle, solution) {
+    const v = puzzle.slice(), cand = candsFrom(v), path = [];
+    for (let g = 0; g < 400 && v.includes(0); g++) {
+      const s = findStep(v, cand) || beyondStep(v, cand, solution);
+      path.push({ s, v: v.slice(), cand: cand.slice() });
+      applyStep(v, cand, s);
+    }
+    return path;
+  }
+  function singleStepFor(v, cand, i, d) {
+    const bit = 1 << d;
+    if (!(cand[i] & bit)) return null;
+    for (const u of [18 + BOX(i), ROW(i), 9 + COL(i)]) if (UNITS[u].every(j => j === i || v[j] || !(cand[j] & bit))) return { tech: "hidden", place: [i, d], unit: u };
+    if (popcount(cand[i]) === 1) return { tech: "naked", place: [i, d] };
+    return null;
+  }
+  // The moves that prove d belongs at square i, starting from board v.
+  function explainPlacement(v0, i, d, solution) {
+    const v = v0.slice(), cand = candsFrom(v), out = [];
+    for (let k = 0; k < 40; k++) {
+      const single = singleStepFor(v, cand, i, d);
+      if (single) { out.push({ s: single, v: v.slice(), cand: cand.slice() }); return out; }
+      const s = findStep(v, cand, true);
+      if (!s) break;
+      out.push({ s, v: v.slice(), cand: cand.slice() }); applyStep(v, cand, s);
+    }
+    out.push({ s: beyondStep(v, cand, solution, i), v: v.slice(), cand: cand.slice() });
+    return out;
+  }
+
+  function hiddenReason(v, s) {
+    const [i, d] = s.place, u = s.unit, why = new Set();
+    let others = 0, earlier = false;
+    for (const j of UNITS[u]) {
+      if (j === i || v[j]) continue;
+      others++;
+      const p = PEERS[j].find(p => v[p] === d && !UNITS[u].includes(p));
+      if (p == null) { earlier = true; continue; }
+      why.add(ROW(p) === ROW(j) ? `row ${ROW(j) + 1}` : COL(p) === COL(j) ? `column ${COL(j) + 1}` : uName(18 + BOX(p)));
+    }
+    let t = `I'm checking where ${d} can go in ${uName(u)}.`;
+    if (!others) return t + ` ${cap(where(i))} is its last empty square.`;
+    const list = [...why];
+    if (list.length) t += ` ${cap(andList(list))} already ${list.length > 1 ? "have" : "has"} ${aN(d)}, which rules out the other empty squares`;
+    if (earlier) t += list.length ? ", and earlier eliminations rule out the rest" : " Earlier eliminations rule out every other empty square";
+    return t + `. Only ${where(i)} is left.`;
+  }
+  function nakedReason(v, s) {
+    const [i, d] = s.place, seen = new Set(), parts = [];
+    for (const [u, name] of [[ROW(i), `row ${ROW(i) + 1}`], [9 + COL(i), `column ${COL(i) + 1}`], [18 + BOX(i), "its box"]]) {
+      const got = [...new Set(UNITS[u].map(j => v[j]).filter(x => x && !seen.has(x)))].sort();
+      got.forEach(x => seen.add(x));
+      if (got.length) parts.push(`${name} ${parts.length ? "adds" : "has"} ${got.join(", ")}`);
+    }
+    return `I'm looking at ${where(i)}. ${cap(parts.join("; "))}. That's ${seen.size} different numbers` +
+      (seen.size === 8 ? `, so only ${d} is left.` : `, and earlier eliminations remove the rest, so only ${d} is left.`);
+  }
+  function beyondReason(s) {
+    const [i, d] = s.place, trials = s.trials || [];
+    let r = `None of the patterns I know apply here, so I test a square with few options. ${cap(where(i))} can only be ${andList(s.options.map(String)).replace(" and ", " or ")}.`;
+    const shown = trials.find(t => t.c);
+    if (shown && trials.every(t => t.c)) {
+      const c = shown.c;
+      r += ` Suppose it were ${shown.o}. Following the moves that forces, ${c.cell != null ? `${where(c.cell)} ends up with no number that fits` : `${uName(c.unit)} ends up with nowhere to put ${aN(c.d)}`}. That's impossible, so ${shown.o} is wrong.`;
+      if (trials.length > 1) r += ` The other wrong options break the board in the same way.`;
+      r += ` That leaves ${d}.`;
+    } else r += ` Proving which one needs a longer chain of what-ifs than I can lay out clearly, so here I take the answer.`;
+    return r;
+  }
+  function think(st) {
+    const s = st.s, e = explain(s);
+    const reason = s.tech === "hidden" ? hiddenReason(st.v, s) : s.tech === "naked" ? nakedReason(st.v, s) : s.tech === "beyond" ? beyondReason(s) : e.detail.replace(/ That removes.*$/, "");
+    let result;
+    if (s.place) result = `So ${where(s.place[0])} is ${s.place[1]}.`;
+    else {
+      const ls = s.elim.map(([i, d]) => `${d} from ${where(i)}`);
+      result = `I cross out ${ls.slice(0, 4).join("; ")}${ls.length > 4 ? `, and ${ls.length - 4} more` : ""}.`;
+    }
+    return { pointer: e.pointer, reason, result };
+  }
+  function strategyLine(s, prev) {
+    if (!prev) return "I start with the easy wins: numbers that fit in only one square of a box, row or column, and squares with only one possible number.";
+    const r = rank(s.tech), pr = rank(prev.tech);
+    if (r > pr) {
+      if (s.tech === "beyond") return "None of the patterns apply any more, so it's time to test an option and see what breaks.";
+      return `No ${pr === 1 ? "singles" : TECH[prev.tech].name.toLowerCase() + "s"} are left, so I look for a ${TECH[s.tech].name.toLowerCase()}. It won't place a number, but it clears candidates.`;
+    }
+    if (r === 1 && pr > 1) return "Those eliminations opened up a single.";
+    return "";
+  }
+
+  // Board picture for lessons, game moments and watch mode.
+  // stage 0: plain board · 1: the area and pattern · 2: the result.
+  function boardHTML(o) {
+    const s = o.step, stage = o.stage || 0;
+    const focus = new Set(s && stage >= 1 ? stepCells(s) : []);
+    const pattern = new Set(!s || stage < 1 ? [] : s.place ? (o.revealTarget || stage >= 2 ? [s.place[0]] : []) : s.pattern);
+    const digs = s && stage >= 1 ? stepDigits(s) : null;
+    const elim = s && stage >= 2 && s.elim ? s.elim : [];
+    let h = '<div class="mini" role="img" aria-label="Sudoku board">';
+    for (let i = 0; i < 81; i++) {
+      const cls = [`cell r${ROW(i)} c${COL(i)}${BOX(i) % 2 ? " alt" : ""}`];
+      if (o.puzzle[i]) cls.push("given");
+      if (focus.has(i)) cls.push("focus");
+      if (pattern.has(i)) cls.push(s.place ? "target" : "pat");
+      let inner;
+      if (o.v[i]) inner = o.v[i];
+      else if (s && stage >= 2 && s.place && s.place[0] === i) { inner = s.place[1]; cls.push("placed"); }
+      else inner = candHTML(o.cand[i], i, elim, digs);
+      h += `<div class="${cls.join(" ")}">${inner}</div>`;
+    }
+    return h + "</div>";
+  }
 
   // =====================================================================
   // Dates & storage (kept on this device)
@@ -1055,7 +1237,7 @@ th.n { text-align: right; }
       if (DB.coach) {
         if (kind === "slip") {
           const u = CELL_UNITS(sel).find(u => UNITS[u].includes(clash));
-          coachSay(`There's already a ${d} in ${uName(u)}. Before placing a number, check the square's row, column and box.`, [clash], { learn: null });
+          coachSay(`There's already ${aN(d)} in ${uName(u)}. Before placing a number, check the square's row, column and box.`, [clash], { learn: null });
         } else {
           const opts = digitsOf(candsFrom(before)[sel]);
           coachSay(`${d} isn't the answer here. This square could still be ${opts.join(", ")}. When a square has several options, add them as notes and look for a square that can only be one number.`, [sel]);
@@ -1165,11 +1347,11 @@ th.n { text-align: right; }
     if (!keys.length) return '<span class="chip">No moves recorded</span>';
     return keys.map(t => {
       const f = (found && found[t]) || 0, h = (hinted && hinted[t]) || 0, adv = rank(t) >= 2;
-      return (f ? `<span class="chip ${adv ? "adv" : ""}">${TECH[t].name} ×${f}</span>` : "") + (h ? `<span class="chip hint">${TECH[t].name} ×${h} with hint</span>` : "");
+      return (f ? `<button class="chip link ${adv ? "adv" : ""}" data-moment="${t}|found">${TECH[t].name} ×${f}</button>` : "") + (h ? `<button class="chip link hint" data-moment="${t}|hinted">${TECH[t].name} ×${h} with hint</button>` : "");
     }).join("");
   }
   function neededChips(needed) {
-    return TECH_KEYS.filter(t => needed && needed[t]).map(t => `<span class="chip ${rank(t) >= 2 ? "adv" : ""}">${TECH[t].name} ×${needed[t]}</span>`).join("");
+    return TECH_KEYS.filter(t => needed && needed[t]).map(t => `<button class="chip link ${rank(t) >= 2 ? "adv" : ""}" data-moment="${t}|needed">${TECH[t].name} ×${needed[t]}</button>`).join("");
   }
   function tipsHTML(tips) {
     return `<ul class="list tips">${tips.map(t => `<li><span>${t.text}</span>${t.learn ? `<button class="btn small" data-learn="${t.learn}">Learn</button>` : ""}</li>`).join("")}</ul>`;
@@ -1200,15 +1382,18 @@ th.n { text-align: right; }
       ${a.scoreLines.length ? `<p class="breakdown">100 ${a.scoreLines.join(" · ")}</p>` : ""}
       <div><h3>How you found the numbers</h3></div>
       <div class="chips">${techChips(a.techFound, a.techHinted)}</div>
+      <p class="chips-note">Tap a technique to see each moment it applied in this game.</p>
       <div><h3>What this puzzle needed</h3><p class="sub">Hardest step: ${TECH[hardestOf(a.techNeeded)].name}</p></div>
       <div class="chips">${neededChips(a.techNeeded)}</div>
-      ${a.stalls.length ? `<div><h3>Where you slowed down</h3></div><ul class="list">${a.stalls.map(s => `<li><span>${fmtLong(s.gap)} before ${where(s.i)} (at ${fmt(s.at)}). ${s.hinted ? "You used a hint; it" : "It"} needed a ${TECH[s.tech] ? TECH[s.tech].name.toLowerCase() : "single"}.</span></li>`).join("")}</ul>` : ""}
+      ${a.stalls.length ? `<div><h3>Where you slowed down</h3></div><ul class="list">${a.stalls.map(s => `<li><button class="stall" data-stall="${s.i}|${s.tech || "hidden"}|${s.hinted ? "hinted" : "found"}">${fmtLong(s.gap)} before ${where(s.i)} (${s.at ? `from ${fmt(s.at)}` : "from the start"}). ${s.hinted ? "You used a hint; it" : "It"} needed a ${TECH[s.tech] ? TECH[s.tech].name.toLowerCase() : "single"}. See why</button></li>`).join("")}</ul>` : ""}
       <div><h3>How to do better</h3></div>
       ${tipsHTML(tipsFrom([Object.assign({ level: S.level }, summaryOf(a))]))}
       <div class="row-btns">
         <button class="btn primary" id="againBtn">${next ? `Try today's ${LEVELS[next].label}` : "New game"}</button>
+        <button class="btn" id="watchThis">Watch this puzzle solved</button>
         <button class="btn" id="toStats">See all stats</button>
       </div>`;
+    $("watchThis").onclick = () => { setView("learn"); startWatch(S.puzzle, S.solution, `${S.daily ? "Daily " : ""}${LEVELS[S.level].label} puzzle you solved`); };
     $("againBtn").onclick = () => { if (next) openDaily(next); else openPlay(S.daily ? DB.playLevel : S.level, true); };
     $("toStats").onclick = () => setView("stats");
   }
@@ -1231,7 +1416,8 @@ th.n { text-align: right; }
         <p>${T.what}</p>
         <p class="spot"><b>How to spot it:</b> ${T.spot}</p>
         <span class="mastery">${m.f || m.h ? `In your games: found ${m.f} yourself · ${m.h} with a hint` : "Not seen in your games yet"}</span>
-        ${t === "beyond" ? "" : `<div class="row-btns"><button class="btn primary small" data-example="${t}">${examples[t] ? "New example" : "See an example"}</button></div>`}
+        ${focusView && focusView.tech === t ? `<div class="moment" id="moment">${momentHTML()}</div>` : ""}
+        ${t === "beyond" ? "" : `<div class="row-btns"><button class="btn ${focusView && focusView.tech === t ? "" : "primary"} small" data-example="${t}">${examples[t] ? "New example" : "See an example from a fresh puzzle"}</button></div>`}
         <div class="example" id="ex-${t}" ${examples[t] ? "" : "hidden"}></div>
       </article>`;
     }).join("");
@@ -1263,30 +1449,77 @@ th.n { text-align: right; }
     if (ex === "loading") { box.innerHTML = `<p class="sub">Searching fresh puzzles for a good example…</p>`; return; }
     if (!ex) { box.innerHTML = `<p class="sub">Couldn't find one in this batch of puzzles. Tap New example to search again.</p>`; return; }
     const s = ex.step, e = explain(s), stage = ex.stage;
-    const focus = new Set(stage >= 1 ? stepCells(s) : []);
-    const pattern = new Set(s.place ? (stage >= 2 ? [s.place[0]] : []) : stage >= 1 ? s.pattern : []);
-    const digs = stage >= 1 ? stepDigits(s) : null;
-    const elim = stage >= 2 && s.elim ? s.elim : [];
-    let h = '<div class="mini" role="img" aria-label="Example board">';
-    for (let i = 0; i < 81; i++) {
-      const cls = [`cell r${ROW(i)} c${COL(i)}${BOX(i) % 2 ? " alt" : ""}`];
-      if (ex.puzzle[i]) cls.push("given");
-      if (focus.has(i)) cls.push("focus");
-      if (pattern.has(i)) cls.push(stage >= 2 && s.place ? "target" : "pat");
-      let inner = "";
-      if (ex.v[i]) inner = ex.v[i];
-      else if (stage >= 2 && s.place && s.place[0] === i) { inner = s.place[1]; cls.push("placed"); }
-      else inner = candHTML(ex.cand[i], i, elim, digs);
-      h += `<div class="${cls.join(" ")}">${inner}</div>`;
-    }
-    h += "</div>";
+    const h = boardHTML({ puzzle: ex.puzzle, v: ex.v, cand: ex.cand, step: s, stage });
     const text = stage === 0 ? `Can you find it? ${e.pointer}`
       : stage === 1 ? (s.place ? `The highlighted squares are where to look. ${TECH[t].spot.split(". ")[0]}.` : e.detail.split(" That removes")[0])
       : (s.place ? e.detail : `${e.detail.match(/That removes.*$/)[0]} The crossed-out numbers are the ones that can go.`);
     box.innerHTML = h + `<div class="explain">${text}</div><div class="row-btns">${stage < 2 ? `<button class="btn primary small" data-stage="${t}">${stage === 0 ? "Show the pattern" : s.place ? "Show the answer" : "Show what it removes"}</button>` : ""}${stage > 0 ? `<button class="btn small" data-restart="${t}">Start over</button>` : ""}</div>`;
   }
+  // ---------- Moments from your own game ----------
+  let focusView = null;
+  function momentsFor(G, tech, source) {
+    const out = [];
+    if (source === "needed") {
+      const path = solvePath(G.puzzle, G.solution);
+      path.forEach((st, n) => {
+        if (st.s.tech !== tech) return;
+        const steps = [st];
+        // For a pattern that only clears candidates, follow on to the number it unlocks.
+        for (let k = n + 1; !st.s.place && k < path.length && steps.length < 4; k++) { steps.push(path[k]); if (path[k].s.place) break; }
+        out.push({ cell: st.s.place ? st.s.place[0] : -1, label: `Move ${n + 1} of ${path.length} in a full solve of this puzzle`, steps });
+      });
+      return out;
+    }
+    const v = G.puzzle.slice();
+    for (const e of G.log) {
+      if (e.k !== "ok" && e.k !== "hint") continue;
+      if ((source === "found" ? e.k === "ok" : e.k === "hint") && e.tech === tech && !v[e.i]) {
+        let steps = explainPlacement(v, e.i, e.d, G.solution);
+        const first = steps.findIndex(x => x.s.tech === tech);
+        if (first > 0) steps = steps.slice(first);
+        out.push({ cell: e.i, label: `${e.k === "hint" ? "You used a hint here" : "You placed this"} at ${fmt(e.t)}`, steps });
+      }
+      v[e.i] = e.d;
+    }
+    return out;
+  }
+  function openMoments(tech, source, cell) {
+    if (!TECH[tech]) tech = "hidden";
+    const moments = momentsFor(S, tech, source);
+    const at = cell != null ? moments.findIndex(m => m.cell === cell) : -1;
+    focusView = { tech, source, moments, idx: Math.max(0, at), step: 0, stage: 0, puzzle: S.puzzle,
+      heading: source === "needed" ? "Where this puzzle needed it" : source === "hinted" ? "Where you needed a hint" : "Where you used it" };
+    openLesson(tech);
+    const m = $("moment"); if (m) m.scrollIntoView({ block: "start" });
+  }
+  function momentHTML() {
+    const F = focusView, M = F.moments[F.idx];
+    if (!M) return `<p class="sub">This technique didn't come up in that game.</p>`;
+    const st = M.steps[F.step], th = think(st), last = F.step === M.steps.length - 1;
+    const text = F.stage === 0 ? `Can you spot it? ${th.pointer}` : F.stage === 1 ? th.reason : th.result;
+    const next = F.stage < 2 ? (F.stage === 0 ? "Show the reasoning" : st.s.place ? "Show the answer" : "Show what it removes") : !last ? "Next step" : null;
+    return `<div class="moment-head"><h4>${F.heading}</h4><span class="count">${F.idx + 1} of ${F.moments.length}</span></div>
+      <p class="sub" style="margin:0">${M.label}${M.steps.length > 1 ? ` · step ${F.step + 1} of ${M.steps.length}: ${TECH[st.s.tech].name}` : ""}</p>
+      ${boardHTML({ puzzle: F.puzzle, v: st.v, cand: st.cand, step: st.s, stage: F.stage, revealTarget: F.stage >= 1 })}
+      <div class="explain">${text}</div>
+      <div class="row-btns">${next ? `<button class="btn primary small" data-mo="adv">${next}</button>` : ""}
+        <button class="btn small" data-mo="prev" ${F.idx ? "" : "disabled"}>Previous</button>
+        <button class="btn small" data-mo="next" ${F.idx < F.moments.length - 1 ? "" : "disabled"}>Next</button>
+        <button class="btn small" data-mo="back">Back to my game</button></div>`;
+  }
+
   lessonsEl.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.mo) {
+      const F = focusView, M = F && F.moments[F.idx]; if (!F) return;
+      const act = b.dataset.mo;
+      if (act === "adv") { if (F.stage < 2) F.stage++; else if (M && F.step < M.steps.length - 1) { F.step++; F.stage = 1; } }
+      else if (act === "prev" && F.idx > 0) { F.idx--; F.step = 0; F.stage = 0; }
+      else if (act === "next" && F.idx < F.moments.length - 1) { F.idx++; F.step = 0; F.stage = 0; }
+      else if (act === "back") { setView("play"); return; }
+      $("moment").innerHTML = momentHTML();
+      return;
+    }
     if (b.dataset.example) {
       const t = b.dataset.example;
       examples[t] = "loading"; drawExample(t); b.textContent = "New example";
@@ -1294,6 +1527,96 @@ th.n { text-align: right; }
     } else if (b.dataset.stage) { examples[b.dataset.stage].stage++; drawExample(b.dataset.stage); }
     else if (b.dataset.restart) { examples[b.dataset.restart].stage = 0; drawExample(b.dataset.restart); }
   });
+
+  // =====================================================================
+  // Watch a solve
+  // =====================================================================
+  let watch = null, watchTimer = null, watchLevel = "medium";
+  const SPEEDS = [["Slow", 6000], ["Normal", 3500], ["Fast", 1500]];
+  function startWatch(puzzle, solution, title) {
+    stopWatch();
+    watch = { path: solvePath(puzzle, solution), puzzle, solution, idx: 0, phase: 1, playing: false, speed: DB.watchSpeed || 3500, title };
+    renderWatch();
+    $("watch").scrollIntoView({ block: "start" });
+  }
+  function stopWatch() { clearTimeout(watchTimer); if (watch) watch.playing = false; }
+  function watchForward() {
+    const W = watch; if (!W || W.idx >= W.path.length) return;
+    if (W.phase === 1) W.phase = 2; else { W.idx++; W.phase = 1; }
+  }
+  function watchSchedule() {
+    clearTimeout(watchTimer);
+    const W = watch; if (!W || !W.playing) return;
+    watchTimer = setTimeout(() => {
+      watchForward();
+      if (W.idx >= W.path.length) W.playing = false;
+      renderWatch(); watchSchedule();
+    }, W.phase === 1 ? W.speed : W.speed * 0.6);
+  }
+  function renderWatch() {
+    const W = watch, body = $("watchBody");
+    if (!W) { body.hidden = true; body.innerHTML = ""; return; }
+    body.hidden = false;
+    const done = W.idx >= W.path.length;
+    let board, lines = [], status;
+    if (done) {
+      const used = {};
+      W.path.forEach(p => used[p.s.tech] = (used[p.s.tech] || 0) + 1);
+      board = boardHTML({ puzzle: W.puzzle, v: W.solution, cand: new Array(81).fill(0), step: null, stage: 0 });
+      lines.push({ k: "result", l: "Solved", t: `${W.path.length} moves: ${TECH_KEYS.filter(t => used[t]).map(t => `${TECH[t].name} ×${used[t]}`).join(", ")}.` });
+      status = "Solved";
+    } else {
+      const st = W.path[W.idx], th = think(st), plan = strategyLine(st.s, W.idx ? W.path[W.idx - 1].s : null);
+      if (plan) lines.push({ k: "plan", l: "Plan", t: plan });
+      lines.push({ k: "why", l: "Thinking", t: th.reason });
+      if (W.phase === 2) lines.push({ k: "result", l: "Move", t: th.result });
+      board = boardHTML({ puzzle: W.puzzle, v: st.v, cand: st.cand, step: st.s, stage: W.phase, revealTarget: true });
+      status = `Move ${W.idx + 1} of ${W.path.length} · ${TECH[st.s.tech].name}`;
+    }
+    const pct = Math.round(Math.min(W.idx, W.path.length) / W.path.length * 100);
+    const hasAdv = W.path.some((p, k) => k > W.idx && rank(p.s.tech) >= 2);
+    body.innerHTML = `
+      <div class="watch-top"><span class="eyebrow">${W.title}</span><span class="count">${status}</span></div>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      ${board}
+      <div class="watch-ctrl">
+        <button class="btn small" data-w="back" ${W.idx === 0 && W.phase === 1 ? "disabled" : ""}>Back</button>
+        <button class="btn primary small" data-w="play">${W.playing ? "Pause" : done ? "Replay" : "Play"}</button>
+        <button class="btn small" data-w="step" ${done ? "disabled" : ""}>Next</button>
+        <button class="btn small" data-w="adv" ${hasAdv ? "" : "disabled"}>${hasAdv ? "Next advanced move" : "No advanced moves left"}</button>
+        <select id="watchSpeed" aria-label="Speed">${SPEEDS.map(([n, ms]) => `<option value="${ms}" ${ms === W.speed ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <button class="btn small" data-w="close">Close</button>
+      </div>
+      <ol class="thinking">${lines.map(x => `<li class="${x.k}"><span class="lbl">${x.l}</span><span>${x.t}</span></li>`).join("")}</ol>`;
+    $("watchSpeed").onchange = e => { W.speed = +e.target.value; DB.watchSpeed = W.speed; save(); watchSchedule(); };
+  }
+  $("watchBody").addEventListener("click", e => {
+    const b = e.target.closest("[data-w]"); if (!b || !watch) return;
+    const W = watch, a = b.dataset.w;
+    if (a === "play") {
+      if (W.idx >= W.path.length) { W.idx = 0; W.phase = 1; }
+      W.playing = !W.playing;
+    } else {
+      W.playing = false;
+      if (a === "step") watchForward();
+      else if (a === "back") { if (W.phase === 2) W.phase = 1; else if (W.idx > 0) { W.idx--; W.phase = 2; } }
+      else if (a === "adv") {
+        const n = W.path.findIndex((p, k) => k > W.idx && rank(p.s.tech) >= 2);
+        if (n >= 0) { W.idx = n; W.phase = 1; }
+      } else if (a === "close") { stopWatch(); watch = null; }
+    }
+    renderWatch(); watchSchedule();
+  });
+  function syncWatchControls() {
+    document.querySelectorAll("#watchLevels button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.wl === watchLevel)));
+    $("watchMine").hidden = !(S && S.won);
+  }
+  document.querySelectorAll("#watchLevels button").forEach(b => b.onclick = () => { watchLevel = b.dataset.wl; syncWatchControls(); });
+  $("watchNew").onclick = () => {
+    const { puzzle, solution } = generate(LEVELS[watchLevel].clues, Math.random);
+    startWatch(puzzle, solution, `New ${LEVELS[watchLevel].label} puzzle`);
+  };
+  $("watchMine").onclick = () => startWatch(S.puzzle, S.solution, `${S.daily ? "Daily " : ""}${LEVELS[S.level].label} puzzle you solved`);
 
   // =====================================================================
   // Stats view
@@ -1415,7 +1738,8 @@ th.n { text-align: right; }
       $("view-" + k).hidden = k !== v;
       $("tab-" + k).setAttribute("aria-selected", String(k === v));
     }
-    if (v === "learn") renderLessons();
+    if (v === "learn") { renderLessons(); syncWatchControls(); }
+    else if (watch) { stopWatch(); renderWatch(); }
     if (v === "stats") renderStats();
     window.scrollTo(0, 0);
     if (v === "play") fitBoard();
@@ -1428,7 +1752,11 @@ th.n { text-align: right; }
   $("tab-play").onclick = () => setView("play");
   $("tab-learn").onclick = () => setView("learn");
   $("tab-stats").onclick = () => setView("stats");
-  document.addEventListener("click", e => { const b = e.target.closest("[data-learn]"); if (b) openLesson(b.dataset.learn); });
+  document.addEventListener("click", e => {
+    const l = e.target.closest("[data-learn]"); if (l) { openLesson(l.dataset.learn); return; }
+    const m = e.target.closest("[data-moment]"); if (m) { const [t, src] = m.dataset.moment.split("|"); openMoments(t, src); return; }
+    const s = e.target.closest("[data-stall]"); if (s) { const [i, t, src] = s.dataset.stall.split("|"); openMoments(t, src, +i); }
+  });
 
   $("undoBtn").onclick = undo;
   $("eraseBtn").onclick = erase;
