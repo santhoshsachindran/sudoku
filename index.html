@@ -32,7 +32,8 @@
   --same: #c3cff8;
   --sel: #b9c8fb;
   --box-alt: #f0f2f7;
-  --focus: #fff1c7;
+  --focus: #ebd27c;
+  --hatch: rgba(24, 34, 58, 0.28);
   --focus-ink: #8a5a00;
   --error: #c4313b;
   --error-soft: #f9e0e2;
@@ -52,7 +53,7 @@
     --bg: #0d1017; --paper: #151a24; --ink: #f2f4f9; --muted: #9aa3b8;
     --line: #2f3747; --line-strong: #aab4cc; --accent: #8ea4ff; --accent-soft: #263257;
     --peer: #253049; --same: #33447c; --sel: #4a5fae; --box-alt: #1c2230;
-    --focus: #3a3218; --focus-ink: #f2c55c;
+    --focus: #4a4024; --focus-ink: #f2c55c; --hatch: rgba(242, 244, 249, 0.26);
     --error: #ff7b83; --error-soft: #3a1f25; --good: #5fd3a2; --good-soft: #17352a;
     --lv-easy: #5fd3a2; --lv-medium: #8ea4ff; --lv-hard: #c99af0;
     color-scheme: dark;
@@ -152,9 +153,15 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 .cell.same { background: var(--same); }
 .cell.multi { background: var(--sel); }
 .cell.focus { background: var(--focus); }
-.cell.pat { box-shadow: inset 0 0 0 2px var(--focus-ink); }
+/* Highlights read in greyscale too: the area being checked stays bright while the rest dims,
+   the answer square gets a solid double ring, pattern squares a dashed ring. */
+.spot .cell:not(.focus):not(.blocker):not(.sel) { color: var(--muted); }
+.spot .cell:not(.focus):not(.blocker) .notes { opacity: 0.35; }
+.cell.pat { outline: 2px dashed var(--ink); outline-offset: -5px; }
+.cell.blocker::after { content: ""; position: absolute; inset: 14%; border: 2px solid var(--ink); border-radius: 50%; pointer-events: none; }
+.cell.ruled { background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch) 5px 7px); }
 .cell.sel { background: var(--sel); box-shadow: inset 0 0 0 3px var(--ink); }
-.cell.target { box-shadow: inset 0 0 0 3px var(--focus-ink); }
+.cell.target { box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 5px var(--focus); }
 .cell.wrong { color: var(--error); background: var(--error-soft); text-decoration: underline wavy; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .cell.sel.wrong { box-shadow: inset 0 0 0 3px var(--error); }
 .cell.hinted, .cell.placed { color: var(--good); }
@@ -165,10 +172,10 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 }
 .mini .notes { font-size: clamp(0.45rem, 1.8vw, 0.62rem); }
 .notes span { display: flex; align-items: center; justify-content: center; }
-.notes span.hl { color: var(--focus-ink); font-weight: 500; }
+.notes span.hl { color: var(--ink); font-weight: 500; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); }
 .notes.cand span { color: var(--ink); opacity: 0.7; }
-.notes.cand span.hl { color: var(--focus-ink); opacity: 1; font-weight: 500; }
-.notes span.x { color: var(--error); text-decoration: line-through; opacity: 1; font-weight: 500; }
+.notes.cand span.hl { color: var(--ink); opacity: 1; font-weight: 500; }
+.notes span.x { color: var(--error); text-decoration: line-through; text-decoration-thickness: 2px; opacity: 1; font-weight: 500; }
 .cell.pop { animation: pop 0.22s ease-out; }
 @keyframes pop { 50% { transform: scale(1.12); } }
 
@@ -412,7 +419,8 @@ button.chip { border: 0; cursor: pointer; }
     <div class="panel watch" id="watch">
       <div class="lesson-head"><h3>Watch a solve</h3><span class="tier">Step by step</span></div>
       <p class="sub" style="margin:0">See a puzzle solved one move at a time, with the reasoning behind every move. Pause, step back, or jump to the next advanced move.</p>
-      <div class="row-btns">
+      <p class="sub" style="margin:0">How to read the board: the area being checked stays bright and the rest dims. A solid double ring marks the answer square, a dashed ring marks the squares that form a pattern, circled numbers are the ones ruling squares out, and hatched squares are ruled out. Ringed candidates are the ones that matter; struck-through candidates are being removed.</p>
+      <div class="row-btns" id="watchStart">
         <div class="seg" role="group" aria-label="Level to watch" id="watchLevels">
           <button data-wl="easy">Easy</button><button data-wl="medium">Medium</button><button data-wl="hard">Hard</button>
         </div>
@@ -858,22 +866,36 @@ button.chip { border: 0; cursor: pointer; }
 
   // Board picture for lessons, game moments and watch mode.
   // stage 0: plain board · 1: the area and pattern · 2: the result.
+  // For a hidden single: the numbers outside the area that rule squares out, and the squares they rule out.
+  function hiddenBlockers(v, s) {
+    const [i, d] = s.place, blockers = new Set(), ruled = new Set();
+    for (const j of UNITS[s.unit]) {
+      if (j === i || v[j]) continue;
+      ruled.add(j);
+      const p = PEERS[j].find(p => v[p] === d && !UNITS[s.unit].includes(p));
+      if (p != null) blockers.add(p);
+    }
+    return { blockers, ruled };
+  }
   function boardHTML(o) {
-    const s = o.step, stage = o.stage || 0;
+    const s = o.step, stage = o.stage || 0, showCands = o.showCands !== false;
     const focus = new Set(s && stage >= 1 ? stepCells(s) : []);
+    const hb = s && stage >= 1 && s.tech === "hidden" ? hiddenBlockers(o.v, s) : { blockers: new Set(), ruled: new Set() };
     const pattern = new Set(!s || stage < 1 ? [] : s.place ? (o.revealTarget || stage >= 2 ? [s.place[0]] : []) : s.pattern);
     const digs = s && stage >= 1 ? stepDigits(s) : null;
     const elim = s && stage >= 2 && s.elim ? s.elim : [];
-    let h = '<div class="mini" role="img" aria-label="Sudoku board">';
+    let h = `<div class="mini${focus.size ? " spot" : ""}" role="img" aria-label="Sudoku board">`;
     for (let i = 0; i < 81; i++) {
       const cls = [`cell r${ROW(i)} c${COL(i)}${BOX(i) % 2 ? " alt" : ""}`];
       if (o.puzzle[i]) cls.push("given");
       if (focus.has(i)) cls.push("focus");
       if (pattern.has(i)) cls.push(s.place ? "target" : "pat");
+      if (hb.blockers.has(i)) cls.push("blocker");
+      if (hb.ruled.has(i)) cls.push("ruled");
       let inner;
       if (o.v[i]) inner = o.v[i];
       else if (s && stage >= 2 && s.place && s.place[0] === i) { inner = s.place[1]; cls.push("placed"); }
-      else inner = candHTML(o.cand[i], i, elim, digs);
+      else inner = showCands ? candHTML(o.cand[i], i, elim, focus.has(i) ? digs : null) : "";
       h += `<div class="${cls.join(" ")}">${inner}</div>`;
     }
     return h + "</div>";
@@ -1022,6 +1044,8 @@ button.chip { border: 0; cursor: pointer; }
     const target = st && st.target != null ? st.target : -1;
     const showCand = st && st.cand ? st.cand : null;
     const candCells = showCand ? new Set(showCand.cells) : null;
+    boardEl.classList.toggle("spot", focus.size > 0);
+    const blockers = new Set(st && st.blockers || []), ruled = new Set(st && st.ruled || []);
     for (let i = 0; i < 81; i++) {
       const el = cells[i];
       const given = S.puzzle[i] !== 0;
@@ -1033,6 +1057,8 @@ button.chip { border: 0; cursor: pointer; }
       el.classList.toggle("target", i === target);
       el.classList.toggle("pat", pattern.has(i) && i !== target);
       el.classList.toggle("focus", focus.has(i) && i !== sel);
+      el.classList.toggle("blocker", blockers.has(i));
+      el.classList.toggle("ruled", ruled.has(i));
       el.classList.toggle("same", !hint && !isMulti && i !== sel && sv && v[i] === sv);
       el.classList.toggle("peer", !hint && !isMulti && peerSet.has(i));
       el.classList.toggle("hinted", S.hintCells.includes(i));
@@ -1139,6 +1165,11 @@ button.chip { border: 0; cursor: pointer; }
   // =====================================================================
   const correctValues = () => S.values.map((d, i) => d === S.solution[i] ? d : 0);
 
+  function blockersOf(P) {
+    if (P.tech !== "hidden") return {};
+    const hb = hiddenBlockers(correctValues(), P);
+    return { blockers: [...hb.blockers], ruled: [...hb.ruled] };
+  }
   function buildHint() {
     const bad = S.values.findIndex((d, i) => d && !S.puzzle[i] && d !== S.solution[i]);
     if (bad >= 0) return {
@@ -1156,7 +1187,7 @@ button.chip { border: 0; cursor: pointer; }
         kind: "fill", target: t, digit: d, tech: P.tech, learn: P.tech === "beyond" ? "beyond" : null,
         steps: [
           { text: ep.pointer, focus: P.tech === "hidden" ? UNITS[P.unit] : UNITS[ROW(t)], next: "Show the square" },
-          { text: ep.detail, focus: stepCells(P), target: t, next: P.tech === "beyond" ? "Show the answer" : `Fill in the ${d}` },
+          Object.assign({ text: ep.detail, focus: stepCells(P), target: t, next: P.tech === "beyond" ? "Show the answer" : `Fill in the ${d}` }, blockersOf(P)),
           ...(P.tech === "beyond" ? [{ text: `It's ${d}.`, target: t, focus: [], next: `Fill in the ${d}` }] : []),
         ],
       };
@@ -1171,7 +1202,7 @@ button.chip { border: 0; cursor: pointer; }
         { text: `No simple squares are left right now. ${ee.pointer}`, focus: area, next: "Show the pattern" },
         { text: ee.detail + more, focus: area, pattern: E.pattern,
           cand: { cells: [...new Set([...area, ...E.elim.map(e => e[0])])], start: res.start, elim: E.elim, digits: stepDigits(E) }, next: "Show the square" },
-        { text: `With those candidates gone: ${ep.detail}`, focus: stepCells(P), target: t, next: `Fill in the ${d}` },
+        Object.assign({ text: `With those candidates gone: ${ep.detail}`, focus: stepCells(P), target: t, next: `Fill in the ${d}` }, blockersOf(P)),
       ],
     };
   }
@@ -1535,7 +1566,7 @@ button.chip { border: 0; cursor: pointer; }
   const SPEEDS = [["Slow", 6000], ["Normal", 3500], ["Fast", 1500]];
   function startWatch(puzzle, solution, title) {
     stopWatch();
-    watch = { path: solvePath(puzzle, solution), puzzle, solution, idx: 0, phase: 1, playing: false, speed: DB.watchSpeed || 3500, title };
+    watch = { path: solvePath(puzzle, solution), puzzle, solution, idx: 0, phase: 1, playing: false, speed: DB.watchSpeed || 3500, cands: DB.watchCands || "needed", title };
     renderWatch();
     $("watch").scrollIntoView({ block: "start" });
   }
@@ -1555,6 +1586,7 @@ button.chip { border: 0; cursor: pointer; }
   }
   function renderWatch() {
     const W = watch, body = $("watchBody");
+    $("watchStart").hidden = !!W;
     if (!W) { body.hidden = true; body.innerHTML = ""; return; }
     body.hidden = false;
     const done = W.idx >= W.path.length;
@@ -1567,10 +1599,13 @@ button.chip { border: 0; cursor: pointer; }
       status = "Solved";
     } else {
       const st = W.path[W.idx], th = think(st), plan = strategyLine(st.s, W.idx ? W.path[W.idx - 1].s : null);
+      const firstAdv = W.path.findIndex(p => rank(p.s.tech) >= 2);
+      const cands = W.cands === "always" || (firstAdv >= 0 && W.idx >= firstAdv);
       if (plan) lines.push({ k: "plan", l: "Plan", t: plan });
+      if (W.cands === "needed" && W.idx === firstAdv) lines.push({ k: "plan", l: "Candidates", t: "Singles alone can't go further, so now I write in every possible number for each empty square (what the Auto button does). The patterns from here on only show up in those candidates." });
       lines.push({ k: "why", l: "Thinking", t: th.reason });
       if (W.phase === 2) lines.push({ k: "result", l: "Move", t: th.result });
-      board = boardHTML({ puzzle: W.puzzle, v: st.v, cand: st.cand, step: st.s, stage: W.phase, revealTarget: true });
+      board = boardHTML({ puzzle: W.puzzle, v: st.v, cand: st.cand, step: st.s, stage: W.phase, revealTarget: true, showCands: cands });
       status = `Move ${W.idx + 1} of ${W.path.length} · ${TECH[st.s.tech].name}`;
     }
     const pct = Math.round(Math.min(W.idx, W.path.length) / W.path.length * 100);
@@ -1585,9 +1620,11 @@ button.chip { border: 0; cursor: pointer; }
         <button class="btn small" data-w="step" ${done ? "disabled" : ""}>Next</button>
         <button class="btn small" data-w="adv" ${hasAdv ? "" : "disabled"}>${hasAdv ? "Next advanced move" : "No advanced moves left"}</button>
         <select id="watchSpeed" aria-label="Speed">${SPEEDS.map(([n, ms]) => `<option value="${ms}" ${ms === W.speed ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <select id="watchCands" aria-label="Candidates"><option value="needed" ${W.cands === "needed" ? "selected" : ""}>Candidates: when needed</option><option value="always" ${W.cands === "always" ? "selected" : ""}>Candidates: always</option></select>
         <button class="btn small" data-w="close">Close</button>
       </div>
       <ol class="thinking">${lines.map(x => `<li class="${x.k}"><span class="lbl">${x.l}</span><span>${x.t}</span></li>`).join("")}</ol>`;
+    $("watchCands").onchange = e => { W.cands = e.target.value; DB.watchCands = W.cands; save(); renderWatch(); };
     $("watchSpeed").onchange = e => { W.speed = +e.target.value; DB.watchSpeed = W.speed; save(); watchSchedule(); };
   }
   $("watchBody").addEventListener("click", e => {

@@ -1,7 +1,7 @@
 // Offline support: keeps a copy of the game on the device.
 // Pages and files are served from the cache first and refreshed in the background,
 // so the game opens instantly offline and picks up updates on the next launch.
-const CACHE = "inkgrid-v4";
+const CACHE = "inkgrid-v5";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
