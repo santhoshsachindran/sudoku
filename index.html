@@ -172,7 +172,7 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 }
 .mini .notes { font-size: clamp(0.45rem, 1.8vw, 0.62rem); }
 .notes span { display: flex; align-items: center; justify-content: center; }
-.notes span.hl { color: var(--ink); font-weight: 500; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); }
+.notes span.hl { color: var(--ink); font-weight: 500; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); width: 1.45em; height: 1.45em; aspect-ratio: 1; justify-self: center; align-self: center; line-height: 1; }
 .notes.cand span { color: var(--ink); opacity: 0.7; }
 .notes.cand span.hl { color: var(--ink); opacity: 1; font-weight: 500; }
 .notes span.x { color: var(--error); text-decoration: line-through; text-decoration-thickness: 2px; opacity: 1; font-weight: 500; }
@@ -1071,7 +1071,7 @@ button.chip { border: 0; cursor: pointer; }
         el.setAttribute("aria-label", `Row ${r}, column ${c}: candidates ${digitsOf(showCand.start[i]).join(", ")}`);
       } else if (S.notes[i]) {
         let h = '<div class="notes">';
-        for (let d = 1; d <= 9; d++) h += `<span class="${d === sv ? "hl" : ""}">${S.notes[i] & (1 << d) ? d : ""}</span>`;
+        for (let d = 1; d <= 9; d++) { const on = S.notes[i] & (1 << d); h += `<span class="${on && d === sv ? "hl" : ""}">${on ? d : ""}</span>`; }
         el.innerHTML = h + "</div>";
         el.setAttribute("aria-label", `Row ${r}, column ${c}: empty, notes ${digitsOf(S.notes[i]).join(", ")}`);
       } else {
