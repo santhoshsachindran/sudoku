@@ -237,7 +237,7 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 }
 .num b { font: 500 clamp(1.2rem, 5.5vw, 1.6rem) var(--font-num); line-height: 1; }
 .num small { font: 400 0.66rem var(--font-num); color: var(--muted); line-height: 1; }
-.num.done { opacity: 0.3; }
+.num.done { opacity: 0.3; cursor: default; }
 .notes-on .num b { font-size: clamp(0.9rem, 3.8vw, 1.1rem); color: var(--muted); }
 
 .confirm { font-size: 0.9rem; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
@@ -1084,6 +1084,7 @@ button.chip { border: 0; cursor: pointer; }
     nums.forEach((b, k) => {
       const left = 9 - counts[k + 1];
       b.classList.toggle("done", left === 0);
+      b.disabled = left === 0;
       b.querySelector("small").textContent = left ? left : "✓";
       b.setAttribute("aria-label", `${k + 1}, ${left} remaining`);
     });
@@ -1240,8 +1241,10 @@ button.chip { border: 0; cursor: pointer; }
   function pushHistory() { history.push({ values: S.values.slice(), notes: S.notes.slice() }); if (history.length > 300) history.shift(); }
   const editable = i => !S.puzzle[i] && !S.values[i];
 
+  // A number with all nine placed correctly can't go anywhere else.
+  const numberDone = d => S.values.filter((x, i) => x === d && x === S.solution[i]).length === 9;
   function input(d) {
-    if (S.won) return;
+    if (S.won || numberDone(d)) return;
     if (multi.size > 1) {
       const targets = [...multi].filter(editable);
       if (!targets.length) return;
