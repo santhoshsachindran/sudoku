@@ -331,6 +331,23 @@ button.chip { border: 0; cursor: pointer; }
 .watch-ctrl select { font: 600 0.78rem var(--font-display); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; }
 .btn[disabled] { opacity: 0.4; cursor: default; }
 
+/* ---------- practice ---------- */
+.practice { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.practice .mini .cell { cursor: pointer; }
+.practice.solved .mini .cell { cursor: default; }
+.pr-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.pr-head h4 { margin: 0; font-size: 0.95rem; }
+.task { margin: 0; font-size: 0.95rem; line-height: 1.45; font-weight: 600; }
+.cell.picked { background: var(--sel); box-shadow: inset 0 0 0 3px var(--ink); }
+.cell.nope { background-color: var(--error-soft); background-image: repeating-linear-gradient(45deg, transparent 0 4px, var(--hatch) 4px 6px), repeating-linear-gradient(-45deg, transparent 0 4px, var(--hatch) 4px 6px); }
+.fb { border-radius: 10px; padding: 10px 12px; font-size: 0.92rem; line-height: 1.45; font-weight: 500; background: var(--peer); margin: 0; }
+.fb.ok { background: var(--good-soft); }
+.fb.nope { background: var(--error-soft); }
+.fb b { font-weight: 800; }
+.pnums { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; max-width: 440px; }
+.pnums button { padding: 9px 0; font: 500 1.05rem var(--font-num); border: 1px solid var(--line); background: var(--paper); color: var(--accent); border-radius: 8px; cursor: pointer; }
+.pnums button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
 @media (prefers-reduced-motion: reduce) { .cell.pop { animation: none; } }
 @media (max-width: 440px) {
   .pad { gap: 4px; } .level { padding: 9px 10px; } .tools { gap: 4px; }
@@ -566,16 +583,17 @@ button.chip { border: 0; cursor: pointer; }
     return cand;
   }
 
-  function findStep(v, cand, elimOnly) {
+  function findStep(v, cand, elimOnly, collect) {
+    const out = x => { if (collect) { collect.push(x); return null; } return x; };
     if (!elimOnly) {
       for (const u of [...Array(9).keys()].map(b => 18 + b).concat([...Array(18).keys()])) {
         for (let d = 1; d <= 9; d++) {
           let pos = -1, n = 0, present = false;
           for (const i of UNITS[u]) { if (v[i] === d) { present = true; break; } if (!v[i] && (cand[i] & (1 << d))) { n++; pos = i; } }
-          if (!present && n === 1) return { tech: "hidden", place: [pos, d], unit: u };
+          if (!present && n === 1) { const r$ = out({ tech: "hidden", place: [pos, d], unit: u }); if (r$) return r$; }
         }
       }
-      for (let i = 0; i < 81; i++) if (!v[i] && popcount(cand[i]) === 1) return { tech: "naked", place: [i, digitsOf(cand[i])[0]] };
+      for (let i = 0; i < 81; i++) if (!v[i] && popcount(cand[i]) === 1) { const r$ = out({ tech: "naked", place: [i, digitsOf(cand[i])[0]] }); if (r$) return r$; }
     }
     const spots = (u, d) => UNITS[u].filter(i => !v[i] && (cand[i] & (1 << d)));
     // Pointing
@@ -584,7 +602,7 @@ button.chip { border: 0; cursor: pointer; }
       for (const line of [ROW(pos[0]), 9 + COL(pos[0])]) {
         if (!pos.every(i => UNITS[line].includes(i))) continue;
         const elim = spots(line, d).filter(i => BOX(i) !== b);
-        if (elim.length) return { tech: "pointing", d, unit: 18 + b, line, pattern: pos, elim: elim.map(i => [i, d]) };
+        if (elim.length) { const r$ = out({ tech: "pointing", d, unit: 18 + b, line, pattern: pos, elim: elim.map(i => [i, d]) }); if (r$) return r$; }
       }
     }
     // Box-line reduction
@@ -593,7 +611,7 @@ button.chip { border: 0; cursor: pointer; }
       const bx = BOX(pos[0]);
       if (!pos.every(i => BOX(i) === bx)) continue;
       const elim = spots(18 + bx, d).filter(i => !UNITS[u].includes(i));
-      if (elim.length) return { tech: "claiming", d, unit: u, line: 18 + bx, pattern: pos, elim: elim.map(i => [i, d]) };
+      if (elim.length) { const r$ = out({ tech: "claiming", d, unit: u, line: 18 + bx, pattern: pos, elim: elim.map(i => [i, d]) }); if (r$) return r$; }
     }
     // Naked pair
     for (let u = 0; u < 27; u++) {
@@ -603,7 +621,7 @@ button.chip { border: 0; cursor: pointer; }
         if (m !== cand[twos[b]]) continue;
         const elim = [];
         for (const i of UNITS[u]) if (!v[i] && i !== twos[a] && i !== twos[b]) for (const d of digitsOf(cand[i] & m)) elim.push([i, d]);
-        if (elim.length) return { tech: "nakedPair", unit: u, pattern: [twos[a], twos[b]], digits: digitsOf(m), elim };
+        if (elim.length) { const r$ = out({ tech: "nakedPair", unit: u, pattern: [twos[a], twos[b]], digits: digitsOf(m), elim }); if (r$) return r$; }
       }
     }
     // Hidden pair
@@ -617,7 +635,7 @@ button.chip { border: 0; cursor: pointer; }
         const keep = (1 << ds[a]) | (1 << ds[b]);
         const elim = [];
         for (const i of p1) for (const d of digitsOf(cand[i] & ~keep)) elim.push([i, d]);
-        if (elim.length) return { tech: "hiddenPair", unit: u, pattern: p1, digits: [ds[a], ds[b]], elim };
+        if (elim.length) { const r$ = out({ tech: "hiddenPair", unit: u, pattern: p1, digits: [ds[a], ds[b]], elim }); if (r$) return r$; }
       }
     }
     // X-Wing (rows then columns)
@@ -631,7 +649,7 @@ button.chip { border: 0; cursor: pointer; }
         if (ca[0] !== cb[0] || ca[1] !== cb[1]) continue;
         const elim = [];
         for (const cu of ca) for (const i of spots(cu, d)) if (!A.p.includes(i) && !B.p.includes(i)) elim.push([i, d]);
-        if (elim.length) return { tech: "xwing", d, unit: A.u, lines: [A.u, B.u], cross: ca, pattern: [...A.p, ...B.p], elim };
+        if (elim.length) { const r$ = out({ tech: "xwing", d, unit: A.u, lines: [A.u, B.u], cross: ca, pattern: [...A.p, ...B.p], elim }); if (r$) return r$; }
       }
     }
     return null;
@@ -879,9 +897,9 @@ button.chip { border: 0; cursor: pointer; }
   }
   function boardHTML(o) {
     const s = o.step, stage = o.stage || 0, showCands = o.showCands !== false;
-    const focus = new Set(s && stage >= 1 ? stepCells(s) : []);
+    const focus = new Set(s && stage >= 1 ? stepCells(s) : (o.focus || []));
     const hb = s && stage >= 1 && s.tech === "hidden" ? hiddenBlockers(o.v, s) : { blockers: new Set(), ruled: new Set() };
-    const pattern = new Set(!s || stage < 1 ? [] : s.place ? (o.revealTarget || stage >= 2 ? [s.place[0]] : []) : s.pattern);
+    const pattern = new Set(!s || stage < 1 ? (o.pat || []) : s.place ? (o.revealTarget || stage >= 2 ? [s.place[0]] : []) : s.pattern);
     const digs = s && stage >= 1 ? stepDigits(s) : null;
     const elim = s && stage >= 2 && s.elim ? s.elim : [];
     let h = `<div class="mini${focus.size ? " spot" : ""}" role="img" aria-label="Sudoku board">`;
@@ -889,14 +907,16 @@ button.chip { border: 0; cursor: pointer; }
       const cls = [`cell r${ROW(i)} c${COL(i)}${BOX(i) % 2 ? " alt" : ""}`];
       if (o.puzzle[i]) cls.push("given");
       if (focus.has(i)) cls.push("focus");
-      if (pattern.has(i)) cls.push(s.place ? "target" : "pat");
+      if (pattern.has(i)) cls.push(s && s.place ? "target" : "pat");
       if (hb.blockers.has(i)) cls.push("blocker");
       if (hb.ruled.has(i)) cls.push("ruled");
+      if (o.picked && o.picked.has(i)) cls.push("picked");
+      if (o.marks && o.marks[i]) cls.push(o.marks[i]);
       let inner;
       if (o.v[i]) inner = o.v[i];
       else if (s && stage >= 2 && s.place && s.place[0] === i) { inner = s.place[1]; cls.push("placed"); }
       else inner = showCands ? candHTML(o.cand[i], i, elim, focus.has(i) ? digs : null) : "";
-      h += `<div class="${cls.join(" ")}">${inner}</div>`;
+      h += `<div class="${cls.join(" ")}" data-i="${i}">${inner}</div>`;
     }
     return h + "</div>";
   }
@@ -1449,9 +1469,10 @@ button.chip { border: 0; cursor: pointer; }
         <div class="lesson-head"><h3>${T.name}</h3><span class="tier">${T.tier}</span></div>
         <p>${T.what}</p>
         <p class="spot"><b>How to spot it:</b> ${T.spot}</p>
-        <span class="mastery">${m.f || m.h ? `In your games: found ${m.f} yourself · ${m.h} with a hint` : "Not seen in your games yet"}</span>
+        <span class="mastery">${m.f || m.h ? `In your games: found ${m.f} yourself · ${m.h} with a hint` : "Not seen in your games yet"}${(DB.practice || {})[t] && DB.practice[t].rounds ? ` · Practised ${DB.practice[t].rounds} (${DB.practice[t].clean} first try)` : ""}</span>
         ${focusView && focusView.tech === t ? `<div class="moment" id="moment">${momentHTML()}</div>` : ""}
-        ${t === "beyond" ? "" : `<div class="row-btns"><button class="btn ${focusView && focusView.tech === t ? "" : "primary"} small" data-example="${t}">${examples[t] ? "New example" : "See an example from a fresh puzzle"}</button></div>`}
+        ${t === "beyond" ? "" : `<div class="row-btns"><button class="btn primary small" data-practice="${t}">${P && P.tech === t ? "Restart practice" : "Practice spotting it"}</button><button class="btn small" data-example="${t}">${examples[t] ? "New example" : "See an example"}</button></div>
+        <div class="practice" id="practice-${t}" ${P && P.tech === t ? "" : "hidden"}>${P && P.tech === t ? practiceHTML() : ""}</div>`}
         <div class="example" id="ex-${t}" ${examples[t] ? "" : "hidden"}></div>
       </article>`;
     }).join("");
@@ -1486,7 +1507,7 @@ button.chip { border: 0; cursor: pointer; }
     const h = boardHTML({ puzzle: ex.puzzle, v: ex.v, cand: ex.cand, step: s, stage });
     const text = stage === 0 ? `Can you find it? ${e.pointer}`
       : stage === 1 ? (s.place ? `The highlighted squares are where to look. ${TECH[t].spot.split(". ")[0]}.` : e.detail.split(" That removes")[0])
-      : (s.place ? e.detail : `${e.detail.match(/That removes.*$/)[0]} The crossed-out numbers are the ones that can go.`);
+      : (s.place ? e.detail : `${e.detail.match(/That removes.*$/)[0]} The crossed-out candidates can be removed.`);
     box.innerHTML = h + `<div class="explain">${text}</div><div class="row-btns">${stage < 2 ? `<button class="btn primary small" data-stage="${t}">${stage === 0 ? "Show the pattern" : s.place ? "Show the answer" : "Show what it removes"}</button>` : ""}${stage > 0 ? `<button class="btn small" data-restart="${t}">Start over</button>` : ""}</div>`;
   }
   // ---------- Moments from your own game ----------
@@ -1539,10 +1560,245 @@ button.chip { border: 0; cursor: pointer; }
       <div class="row-btns">${next ? `<button class="btn primary small" data-mo="adv">${next}</button>` : ""}
         <button class="btn small" data-mo="prev" ${F.idx ? "" : "disabled"}>Previous</button>
         <button class="btn small" data-mo="next" ${F.idx < F.moments.length - 1 ? "" : "disabled"}>Next</button>
+        ${F.tech !== "beyond" ? `<button class="btn small" data-practice="${F.tech}">Practice this</button>` : ""}
         <button class="btn small" data-mo="back">Back to my game</button></div>`;
   }
 
+  // ---------- Practice: find the pattern yourself ----------
+  let P = null;
+  const PATTERN_SIZE = { pointing: [2, 3], claiming: [2, 3], nakedPair: [2, 2], hiddenPair: [2, 2], xwing: [4, 4] };
+  const art = n => /^[aeiox]/i.test(n) ? "an" : "a";
+  const lname = t => t === "xwing" ? TECH[t].name : TECH[t].name.toLowerCase();
+  const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  function practiceStats(t) { DB.practice = DB.practice || {}; return DB.practice[t] = DB.practice[t] || { rounds: 0, clean: 0, streak: 0, best: 0 }; }
+
+  function startPractice(t) {
+    P = { tech: t, mode: (DB.practiceMode || {})[t] || "guided", showCands: !(t === "hidden" || t === "naked"), next: null, loading: true, ex: null };
+    renderLessons();
+    loadRound();
+    const box = $("practice-" + t); if (box) box.scrollIntoView({ block: "start" });
+  }
+  // Prepare a board for this round; returns false if it has nothing to practise.
+  function prepare(t, ex) {
+    if (t === "hidden" || t === "naked") {
+      ex.cand = candsFrom(ex.v);           // singles are judged from the visible board only
+      const all = []; findStep(ex.v, ex.cand, false, all);
+      const singles = all.filter(s => s.tech === "hidden" || s.tech === "naked");
+      const own = singles.filter(s => s.tech === t);
+      if (!own.length) return false;
+      const roomy = own.filter(s => s.tech !== "hidden" || UNITS[s.unit].filter(j => !ex.v[j]).length >= 3);
+      ex.step = (roomy.length ? roomy : own)[Math.floor(Math.random() * (roomy.length || own.length))];
+      ex.singles = singles;
+      return true;
+    }
+    const all = []; findStep(ex.v.slice(), ex.cand.slice(), true, all);
+    ex.instances = all.filter(s => s.tech === t);
+    return ex.instances.length > 0;
+  }
+  function loadRound(tries) {
+    const t = P.tech;
+    const take = ex => {
+      if (!P || P.tech !== t) return;
+      if (ex && !prepare(t, ex)) { if ((tries || 0) < 6) { loadRound((tries || 0) + 1); return; } ex = null; }
+      P.loading = false;
+      Object.assign(P, { ex, phase: "find", picked: new Set(), digit: null, attempts: 0, clue: 0, match: null, marks: {}, fb: null, done: false, solvedStep: null, clueFocus: null });
+      renderPractice();
+      findExample(t, nx => { if (P && P.tech === t) P.next = nx; });   // get the next board ready
+    };
+    if (P.next) { const nx = P.next; P.next = null; take(nx); }
+    else { P.loading = true; renderPractice(); findExample(t, take); }
+  }
+  function target() {
+    const t = P.tech, ex = P.ex;
+    if (t === "hidden" || t === "naked") return P.mode === "guided" && t === "hidden" ? ex.step : (ex.singles.find(s => s.tech === t) || ex.step);
+    return P.match || ex.instances[0];
+  }
+  function taskText() {
+    const t = P.tech, s = P.ex.step, name = lname(t);
+    if (t === "hidden" && P.mode === "guided") return `In ${uName(s.unit)}, where must ${s.place[1]} go? Tap the square.`;
+    if (t === "hidden") return "Find a hidden single: a number that fits in only one square of a box, row or column. Tap that square, then pick the number.";
+    if (t === "naked") return "Find a naked single: a square where only one number fits. Tap it, then pick the number.";
+    if (P.phase === "find") return `Find ${art(name)} ${name}. Tap the squares that make it up, then tap Check.`;
+    return "Now tap every square that loses a candidate because of it, then tap Check.";
+  }
+  function blocker(v, i, d) {
+    const p = PEERS[i].find(p => v[p] === d);
+    if (p == null) return null;
+    const line = ROW(p) === ROW(i) ? `row ${ROW(i) + 1}` : COL(p) === COL(i) ? `column ${COL(i) + 1}` : `its box`;
+    return { p, text: `${cap(where(i))} can't be ${d}: ${line} already has ${aN(d)}.` };
+  }
+  function elimArea(m) {
+    if (m.tech === "pointing" || m.tech === "claiming") return uName(m.line);
+    if (m.tech === "xwing") return `${uName(m.cross[0])} and ${uName(m.cross[1])}`;
+    if (m.tech === "hiddenPair") return "the two pattern squares themselves";
+    return uName(m.unit);
+  }
+  function patternNudge(t, picked, v, cand) {
+    const [lo, hi] = PATTERN_SIZE[t], n = picked.length, name = lname(t);
+    if (n < lo || n > hi) return `${cap(art(name))} ${name} uses ${lo === hi ? lo : `${lo} or ${hi}`} squares. You picked ${n}.`;
+    if (picked.some(i => v[i])) return "Pick empty squares only. Patterns are made of candidates.";
+    const box = picked.every(i => BOX(i) === BOX(picked[0])), row = picked.every(i => ROW(i) === ROW(picked[0])), col = picked.every(i => COL(i) === COL(picked[0]));
+    const common = digitsOf(picked.reduce((m, i) => m & cand[i], 0x3fe));
+    if (t === "pointing" || t === "claiming") {
+      if (!box) return `All the squares of ${art(name)} ${name} sit inside one box.`;
+      if (!row && !col) return "They also need to line up in one row or one column.";
+      if (!common.length) return "These squares don't share a candidate. The pattern is about one number that all of them could be.";
+      return t === "pointing"
+        ? `Right shape. Now test it: for the number they share (${common.join(" or ")}), are these the only spots for it in the box? For a pointing pair they must be, and the same number must also appear elsewhere on the line so there's something to clear.`
+        : `Right shape. Now test it: for the number they share (${common.join(" or ")}), are these the only spots for it in that ${row ? "row" : "column"}? For a box-line reduction they must be, and the box must have that number elsewhere to clear.`;
+    }
+    if (t === "nakedPair") {
+      if (!box && !row && !col) return "Both squares need to share a row, column or box.";
+      if (popcount(cand[picked[0]]) !== 2 || cand[picked[0]] !== cand[picked[1]]) return "A naked pair is two squares that each show exactly the same two candidates and nothing else.";
+      return "Those two squares do match, but nothing else in their row, column or box has those numbers to remove. Find a pair that clears something.";
+    }
+    if (t === "hiddenPair") {
+      if (!box && !row && !col) return "Both squares need to share a row, column or box.";
+      return "Look for two numbers that can only go in these same two squares within a row, column or box. Check where each candidate appears in that unit.";
+    }
+    const rows = new Set(picked.map(ROW)), cols = new Set(picked.map(COL));
+    if (rows.size !== 2 || cols.size !== 2) return "An X-Wing's four squares are the corners of a rectangle: two rows and two columns.";
+    if (!common.length) return "The four corners need a candidate in common.";
+    return `Right shape. For the shared number (${common.join(" or ")}), check that in both rows (or both columns) these are its only two spots.`;
+  }
+  function wrong(text, marks) { P.attempts++; P.fb = { k: "nope", text }; P.marks = marks || {}; }
+  function finishRound(step, text) {
+    const st = practiceStats(P.tech), clean = P.attempts === 0 && P.clue === 0;
+    st.rounds++; if (clean) { st.clean++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
+    save();
+    P.done = true; P.solvedStep = step; P.marks = {}; P.picked = new Set();
+    P.fb = { k: "ok", text: `${clean ? "<b>Correct, first try.</b>" : "<b>Correct.</b>"} ${text}` };
+    renderPractice();
+  }
+  function checkPractice() {
+    const t = P.tech, ex = P.ex, v = ex.v, cand = ex.cand, picked = [...P.picked];
+    if (t === "hidden" && P.mode === "guided") {
+      const [ti, d] = ex.step.place, u = ex.step.unit, i = picked[0];
+      if (i === ti) return finishRound(ex.step, hiddenReason(v, ex.step));
+      const b = blocker(v, i, d);
+      if (!UNITS[u].includes(i)) wrong(`Stay inside ${uName(u)}: that's where the ${d} has to go.`, { [i]: "nope" });
+      else if (v[i]) wrong(`That square already has ${v[i]}. Pick an empty one.`, { [i]: "nope" });
+      else if (b) wrong(`${b.text} Circled on the board.`, { [i]: "nope", [b.p]: "blocker" });
+      else wrong(`${cap(where(i))} can't be ruled out yet. Look at the other empty squares in ${uName(u)}.`, { [i]: "nope" });
+      return renderPractice();
+    }
+    if (t === "hidden" || t === "naked") {
+      const i = picked[0], d = P.digit;
+      if (i == null) { P.fb = { k: "info", text: "Tap a square first." }; return renderPractice(); }
+      const s = singleStepFor(v, cand, i, d), b = blocker(v, i, d);
+      if (d !== ex.solution[i]) wrong(b ? `${b.text} Circled on the board.` : `${d} doesn't fit at ${where(i)}. Its row, column and box still allow ${digitsOf(cand[i]).join(", ")}.`, b ? { [i]: "nope", [b.p]: "blocker" } : { [i]: "nope" });
+      else if (!s) wrong(`${d} is the right number for ${where(i)}, but you can't be sure of it yet from this board. It could still be ${digitsOf(cand[i]).join(", ")}. Look for a square that's certain right now.`, { [i]: "nope" });
+      else if (t === "naked" && s.tech !== "naked") wrong(`Good find, but that's a hidden single: it's the only place for ${d} in ${uName(s.unit)}. For a naked single, look for a square whose row, column and box already use eight different numbers.`);
+      else return finishRound(s, (s.tech === "hidden" ? hiddenReason(v, s) : nakedReason(v, s)) + (t === "hidden" && s.tech === "naked" ? " (That one is also a naked single.)" : ""));
+      P.digit = null;
+      return renderPractice();
+    }
+    if (P.phase === "find") {
+      if (!picked.length) { P.fb = { k: "info", text: "Tap the squares that make up the pattern first." }; return renderPractice(); }
+      const m = ex.instances.find(s => sameSet(s.pattern, picked));
+      if (!m) { wrong(patternNudge(t, picked, v, cand)); return renderPractice(); }
+      P.match = m; P.phase = "elim"; P.picked = new Set(); P.marks = {}; P.clueFocus = null;
+      P.fb = { k: "ok", text: `<b>Yes, that's the pattern.</b> ${explain(m).detail.replace(/ That removes.*$/, "")}` };
+      return renderPractice();
+    }
+    const m = P.match, want = [...new Set(m.elim.map(e => e[0]))];
+    if (sameSet(want, picked)) return finishRound(m, think({ s: m, v, cand }).result);
+    const extra = picked.filter(i => !want.includes(i)), missing = want.filter(i => !P.picked.has(i));
+    const digs = m.d ? [m.d] : m.digits, bits = digs.reduce((a, d) => a | (1 << d), 0);
+    let txt = `You have ${want.length - missing.length} of ${want.length} squares.`;
+    if (extra.length) {
+      const i = extra[0];
+      txt += ` ${cap(where(i))} isn't affected: ${m.pattern.includes(i) ? "it's part of the pattern itself" : v[i] ? "it's already filled" : !(cand[i] & bits) && m.tech !== "hiddenPair" ? `it has no ${digs.join(" or ")} to remove` : "it's outside the area the pattern controls"}.`;
+    } else txt += ` ${missing.length === want.length ? "They're" : "The rest are"} in ${elimArea(m)}.`;
+    wrong(txt, Object.fromEntries(extra.map(i => [i, "nope"])));
+    renderPractice();
+  }
+  function giveClue() {
+    const t = P.tech, s = target();
+    P.clue++;
+    if (P.clue >= 3) {           // show me
+      const st = practiceStats(t); st.rounds++; st.streak = 0; save();
+      P.done = true; P.solvedStep = s; P.picked = new Set(); P.marks = {};
+      const th = think({ s, v: P.ex.v, cand: P.ex.cand });
+      P.fb = { k: "info", text: `<b>Here it is.</b> ${th.reason} ${th.result}` };
+      return renderPractice();
+    }
+    let text;
+    if (t === "hidden" || t === "naked") {
+      if (P.clue === 1) text = t === "hidden" && P.mode === "guided" ? `Go through the empty squares of ${uName(s.unit)} one by one. For each, check whether its row or column already has ${aN(s.place[1])}.`
+        : t === "hidden" ? `Try the number ${s.place[1]}. Look at each box and ask where ${s.place[1]} could go.` : `Look for a square in a crowded row, column or box.`;
+      else { text = t === "naked" ? `Look in row ${ROW(s.place[0]) + 1}.` : `Look in ${uName(s.unit)}.`; P.clueFocus = t === "naked" ? UNITS[ROW(s.place[0])] : UNITS[s.unit]; }
+    } else if (P.phase === "find") {
+      if (P.clue === 1) text = `${TECH[t].spot.split(". ")[0]}. ${s.d ? `Look at the number ${s.d}.` : `Look for the candidates ${s.digits.join(" and ")}.`}`;
+      else { text = `It's in ${t === "xwing" ? `${uName(s.lines[0])} and ${uName(s.lines[1])}` : uName(s.unit)}.`; P.clueFocus = stepCells(s); }
+    } else {
+      if (P.clue === 1) text = `The squares to clear are in ${elimArea(s)}.`;
+      else { text = `Highlighted: the area where ${s.d ? aN(s.d) : `${s.digits.join(" or ")}`} gets removed.`; P.clueFocus = s.tech === "hiddenPair" ? s.pattern : UNITS[s.tech === "xwing" ? s.cross[0] : s.tech === "nakedPair" ? s.unit : s.line].concat(s.tech === "xwing" ? UNITS[s.cross[1]] : []); }
+    }
+    P.fb = { k: "info", text: `<b>Clue ${P.clue} of 2.</b> ${text}` };
+    renderPractice();
+  }
+  function practiceHTML() {
+    const t = P.tech, name = TECH[t].name, st = practiceStats(t);
+    const head = `<div class="pr-head"><h4>Practice: ${name}</h4><span class="count">${st.rounds} done · ${st.clean} first try · streak ${st.streak}${st.best > 1 ? ` (best ${st.best})` : ""}</span></div>`;
+    const single = t === "hidden" || t === "naked";
+    const opts = single ? `<div class="row-btns">
+        ${t === "hidden" ? `<div class="seg" role="group" aria-label="Practice mode"><button data-pc="guided" aria-pressed="${P.mode === "guided"}">Guided</button><button data-pc="own" aria-pressed="${P.mode === "own"}">On my own</button></div>` : ""}
+        <label class="switch"><input type="checkbox" id="pcands" ${P.showCands ? "checked" : ""}> Show candidates (easier)</label></div>` : "";
+    if (P.loading) return head + opts + `<p class="sub" style="margin:0">Finding a board with ${art(name)} ${lname(t)} in a fresh puzzle…</p>`;
+    if (!P.ex) return head + `<p class="sub" style="margin:0">Couldn't find one in this batch of puzzles.</p><div class="row-btns"><button class="btn primary small" data-pc="next">Try again</button></div>`;
+    const ex = P.ex, guided = t === "hidden" && P.mode === "guided";
+    const board = P.done
+      ? boardHTML({ puzzle: ex.puzzle, v: ex.v, cand: ex.cand, step: P.solvedStep, stage: 2, revealTarget: true, showCands: P.showCands })
+      : boardHTML({ puzzle: ex.puzzle, v: ex.v, cand: ex.cand, step: null, stage: 0, showCands: P.showCands,
+          focus: P.clueFocus || (guided ? UNITS[ex.step.unit] : null), picked: P.picked, marks: P.marks, pat: P.phase === "elim" ? P.match.pattern : null });
+    const askDigit = single && !guided && !P.done && P.picked.size === 1;
+    const nums = askDigit ? `<div class="pnums" aria-label="Pick the number">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-pd="${d}" aria-pressed="${P.digit === d}">${d}</button>`).join("")}</div>` : "";
+    const fb = P.fb ? `<p class="fb ${P.fb.k}">${P.fb.k === "nope" ? "<b>Not quite.</b> " : ""}${P.fb.text}</p>` : "";
+    const btns = P.done
+      ? `<button class="btn primary small" data-pc="next">Next board</button><button class="btn small" data-pc="close">Done</button>`
+      : `${!single ? `<button class="btn primary small" data-pc="check">Check</button><button class="btn small" data-pc="clear">Clear</button>` : ""}
+         <button class="btn small" data-pc="clue">${P.clue >= 2 ? "Show me" : "Give me a clue"}</button>
+         <button class="btn small" data-pc="next">Skip</button><button class="btn small" data-pc="close">Done</button>`;
+    return head + opts + `<p class="task">${P.done ? "Round complete." : taskText()}</p>` + board + nums + fb + `<div class="row-btns">${btns}</div>`;
+  }
+  function renderPractice() {
+    if (!P) return;
+    const box = $("practice-" + P.tech); if (!box) return;
+    box.hidden = false;
+    box.classList.toggle("solved", !!P.done);
+    box.innerHTML = practiceHTML();
+  }
+  function practiceClick(b) {
+    if (b.dataset.i != null) {           // a square on the practice board
+      if (!P || P.done || P.loading || !P.ex) return;
+      const i = +b.dataset.i, t = P.tech, single = t === "hidden" || t === "naked";
+      P.marks = {};
+      if (t === "hidden" && P.mode === "guided") { P.picked = new Set([i]); return checkPractice(); }
+      if (single) {
+        if (P.ex.v[i]) { P.fb = { k: "info", text: "That square is already filled. Pick an empty one." }; P.picked = new Set(); }
+        else { P.picked = new Set([i]); P.digit = null; P.fb = { k: "info", text: `Which number goes at ${where(i)}?` }; }
+        return renderPractice();
+      }
+      if (P.picked.has(i)) P.picked.delete(i); else P.picked.add(i);
+      P.fb = null; return renderPractice();
+    }
+    if (b.dataset.pd) { P.digit = +b.dataset.pd; return checkPractice(); }
+    const a = b.dataset.pc;
+    if (a === "check") checkPractice();
+    else if (a === "clear") { P.picked = new Set(); P.marks = {}; P.fb = null; renderPractice(); }
+    else if (a === "clue") giveClue();
+    else if (a === "next") { P.ex = null; loadRound(); }
+    else if (a === "close") { const t = P.tech; P = null; renderLessons(); const l = $("lesson-" + t); if (l) l.scrollIntoView({ block: "start" }); }
+    else if (a === "guided" || a === "own") { P.mode = a; DB.practiceMode = Object.assign(DB.practiceMode || {}, { [P.tech]: a }); save(); P.ex = null; loadRound(); }
+  }
+
+  lessonsEl.addEventListener("change", e => { if (e.target.id === "pcands" && P) { P.showCands = e.target.checked; renderPractice(); } });
   lessonsEl.addEventListener("click", e => {
+    const pc = e.target.closest(".practice [data-i], .practice [data-pd], .practice [data-pc]");
+    if (pc) { practiceClick(pc); return; }
+    const pr = e.target.closest("[data-practice]");
+    if (pr) { startPractice(pr.dataset.practice); return; }
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.mo) {
       const F = focusView, M = F && F.moments[F.idx]; if (!F) return;
