@@ -423,7 +423,7 @@ button.chip { border: 0; cursor: pointer; }
     <p class="selinfo" id="selinfo"></p>
     <div class="pad" id="pad"></div>
 
-    <label class="switch"><input type="checkbox" id="coachToggle"> Coach tips while I play (explains mistakes, nudges when I'm stuck)</label>
+    <label class="switch"><input type="checkbox" id="coachToggle"> Coach tips while I play (explains mistakes, shows what each move opens up, nudges when I'm stuck)</label>
 
     <p class="help">Tap the level button at the top to switch between the daily puzzles and a new game. Notes on many squares: drag across the board, or turn on Select and tap squares, then tap numbers. Auto fills in every possible note for you. Keyboard: arrows to move (<kbd>Shift</kbd> to add squares), <kbd>1</kbd>–<kbd>9</kbd> to fill, <kbd>N</kbd> notes, <kbd>H</kbd> hint, <kbd>Del</kbd> erase, <kbd>Z</kbd> undo.</p>
   </section>
@@ -1105,6 +1105,7 @@ button.chip { border: 0; cursor: pointer; }
     const target = st && st.target != null ? st.target : -1;
     const showCand = st && st.cand ? st.cand : null;
     const candCells = showCand ? new Set(showCand.cells) : null;
+    const rp = hint && hint.coach && hint.ripple ? hint.ripple : null;
     boardEl.classList.toggle("spot", focus.size > 0);
     const blockers = new Set(st && st.blockers || []), ruled = new Set(st && st.ruled || []);
     for (let i = 0; i < 81; i++) {
@@ -1123,6 +1124,7 @@ button.chip { border: 0; cursor: pointer; }
       el.classList.toggle("same", !hint && !isMulti && i !== sel && sv && v[i] === sv);
       el.classList.toggle("peer", !hint && !isMulti && peerSet.has(i));
       el.classList.toggle("hinted", S.hintCells.includes(i));
+      el.classList.toggle("last", !!(rp && rp.i === i));
       const r = ROW(i) + 1, c = COL(i) + 1;
       if (v[i]) {
         el.textContent = v[i];
@@ -1130,9 +1132,10 @@ button.chip { border: 0; cursor: pointer; }
       } else if (candCells && candCells.has(i)) {
         el.innerHTML = candHTML(showCand.start[i], i, showCand.elim, showCand.digits);
         el.setAttribute("aria-label", `Row ${r}, column ${c}: candidates ${digitsOf(showCand.start[i]).join(", ")}`);
-      } else if (S.notes[i]) {
+      } else if (S.notes[i] || (rp && rp.notes.includes(i))) {
+        const gone = rp && rp.notes.includes(i) ? rp.d : 0;
         let h = '<div class="notes">';
-        for (let d = 1; d <= 9; d++) { const on = S.notes[i] & (1 << d); h += `<span class="${on && d === sv ? "hl" : ""}">${on ? d : ""}</span>`; }
+        for (let d = 1; d <= 9; d++) { const on = S.notes[i] & (1 << d); h += `<span class="${d === gone ? "x" : on && d === sv ? "hl" : ""}">${on || d === gone ? d : ""}</span>`; }
         el.innerHTML = h + "</div>";
         el.setAttribute("aria-label", `Row ${r}, column ${c}: empty, notes ${digitsOf(S.notes[i]).join(", ")}`);
       } else {
@@ -1292,6 +1295,25 @@ button.chip { border: 0; cursor: pointer; }
     checkWin(); save(); render();
   }
 
+  // Coach: what the number you just placed removed, and what it opened up (without naming the square).
+  function moveEffect(v0, i, d, nNotes) {
+    const v1 = v0.slice(); v1[i] = d;
+    const before = new Set(openings(v0, candsFrom(v0)).map(stepKey));
+    const fresh = [], seen = new Set();
+    for (const x of openings(v1, candsFrom(v1))) {
+      const k = stepKey(x);
+      if (before.has(k) || seen.has(k)) continue;
+      seen.add(k); fresh.push(x);
+    }
+    fresh.sort((a, b) => rank(a.tech) - rank(b.tech));
+    const lead = nNotes ? `That ${d} cleared ${d} from ${nNotes} of your notes (struck through).` : `That ${d} is in.`;
+    if (!fresh.length) return `${lead} Nothing new opens up nearby, so look elsewhere next.`;
+    const x = fresh[0];
+    const what = x.tech === "hidden" ? `just one spot for ${x.place[1]} in ${uName(x.unit)}`
+      : x.tech === "naked" ? `a square in row ${ROW(x.place[0]) + 1} with only one possible number`
+      : `${art(lname(x.tech))} ${lname(x.tech)} in ${x.tech === "xwing" ? "two lines" : uName(x.unit)}`;
+    return `${lead} It leaves ${what}${fresh.length > 1 ? `, plus ${fresh.length - 1} more opening${fresh.length > 2 ? "s" : ""}` : ""}.`;
+  }
   function coachSay(text, focus, extra) {
     hint = Object.assign({ coach: true, step: 1, steps: [{ text, focus: focus || [] }] }, extra || {});
   }
@@ -1341,9 +1363,14 @@ button.chip { border: 0; cursor: pointer; }
     } else {
       const tech = techniqueFor(before, sel, d);
       S.log.push({ t: S.elapsed, i: sel, d, k: "ok", tech });
+      const noteHits = PEERS[sel].filter(j => !S.values[j] && (S.notes[j] & (1 << d)));
       clearNotesAround(sel, d);
       lastProgressAt = S.elapsed; nudged = false;
-      if (DB.coach && rank(tech) >= 2 && rank(tech) <= 4) coachSay(`Nice. That square needed a ${TECH[tech].name.toLowerCase()} to prove.`, [], { learn: tech });
+      if (DB.coach) {
+        const adv = rank(tech) >= 2 && rank(tech) <= 4;
+        const praise = adv ? `Nice. That square needed ${art(lname(tech))} ${lname(tech)} to prove. ` : "";
+        coachSay(praise + moveEffect(before, sel, d, noteHits.length), [], { learn: adv ? tech : null, ripple: { i: sel, d, notes: noteHits } });
+      }
     }
     cells[sel].classList.remove("pop"); void cells[sel].offsetWidth; cells[sel].classList.add("pop");
     checkWin(); save(); render();
