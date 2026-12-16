@@ -331,6 +331,7 @@ button.chip { border: 0; cursor: pointer; }
 .watch-ctrl select { font: 600 0.78rem var(--font-display); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; }
 .btn[disabled] { opacity: 0.4; cursor: default; }
 
+.cell.last::before { content: ""; position: absolute; top: 0; left: 0; width: 0; height: 0; border-style: solid; border-width: 11px 11px 0 0; border-color: var(--ink) transparent transparent transparent; pointer-events: none; z-index: 1; }
 /* ---------- practice ---------- */
 .practice { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .practice .mini .cell { cursor: pointer; }
@@ -436,7 +437,7 @@ button.chip { border: 0; cursor: pointer; }
     <div class="panel watch" id="watch">
       <div class="lesson-head"><h3>Watch a solve</h3><span class="tier">Step by step</span></div>
       <p class="sub" style="margin:0">See a puzzle solved one move at a time, with the reasoning behind every move. Pause, step back, or jump to the next advanced move.</p>
-      <p class="sub" style="margin:0">How to read the board: the area being checked stays bright and the rest dims. A solid double ring marks the answer square, a dashed ring marks the squares that form a pattern, circled numbers are the ones ruling squares out, and hatched squares are ruled out. Ringed candidates are the ones that matter; struck-through candidates are being removed.</p>
+      <p class="sub" style="margin:0">How to read the board: the area being checked stays bright and the rest dims. A solid double ring marks the answer square, a dashed ring marks the squares that form a pattern, circled numbers are the ones ruling squares out, and hatched squares are ruled out. Ringed candidates are the ones that matter; struck-through candidates are being removed. A small corner flag marks the last move, and each move ends with its effect: what it removed and what it opened up.</p>
       <div class="row-btns" id="watchStart">
         <div class="seg" role="group" aria-label="Level to watch" id="watchLevels">
           <button data-wl="easy">Easy</button><button data-wl="medium">Medium</button><button data-wl="hard">Hard</button>
@@ -884,6 +885,43 @@ button.chip { border: 0; cursor: pointer; }
 
   // Board picture for lessons, game moments and watch mode.
   // stage 0: plain board · 1: the area and pattern · 2: the result.
+  // ---------- Following the last move ----------
+  const stepKey = s => s.place ? `single:${s.place[0]}:${s.place[1]}` : `${s.tech}:${s.pattern.slice().sort((a, b) => a - b).join(",")}:${s.d || s.digits.join("")}`;
+  function openings(v, cand) { const all = []; findStep(v, cand, false, all); return all; }
+  // Did the move just before (prev) create step s?
+  function unlockedBy(prev, s) {
+    if (!prev) return false;
+    return !openings(prev.v, prev.cand).some(x => stepKey(x) === stepKey(s));
+  }
+  // The candidates a move removes from the board.
+  function removedBy(st) {
+    if (!st.s.place) return st.s.elim.slice();
+    const [i, d] = st.s.place;
+    return PEERS[i].filter(j => !st.v[j] && (st.cand[j] & (1 << d))).map(j => [j, d]);
+  }
+  function describeOpening(x) {
+    if (x.tech === "hidden") return `only one spot left for ${x.place[1]} in ${uName(x.unit)}`;
+    if (x.tech === "naked") return `${where(x.place[0])} is down to one option (${x.place[1]})`;
+    return `${art(lname(x.tech))} ${lname(x.tech)} in ${x.tech === "xwing" ? `${uName(x.lines[0])} and ${uName(x.lines[1])}` : uName(x.unit)}`;
+  }
+  // What a move removed and what it opened up.
+  function effectText(st, after) {
+    const rem = removedBy(st);
+    let t = "";
+    if (st.s.place) {
+      const d = st.s.place[1];
+      t = rem.length ? `${d} is gone from ${rem.length} square${rem.length === 1 ? "" : "s"} in its row, column and box (struck through).` : `No other square in its row, column or box had ${aN(d)} to remove.`;
+    } else t = `${rem.length} candidate${rem.length === 1 ? "" : "s"} gone.`;
+    if (!after) return t + " The puzzle is solved.";
+    const before = new Set(openings(st.v, st.cand).map(stepKey));
+    const fresh = [], seen = new Set();
+    for (const x of openings(after.v, after.cand)) { const k = stepKey(x); if (!before.has(k) && !seen.has(k)) { seen.add(k); fresh.push(x); } }
+    if (!fresh.length) return t + " Nothing new opens up from it, so the next find comes from somewhere else.";
+    fresh.sort((a, b) => rank(a.tech) - rank(b.tech));
+    const shown = fresh.slice(0, 2).map(describeOpening);
+    return t + ` That opens up ${andList(shown)}${fresh.length > 2 ? `, and ${fresh.length - 2} more` : ""}.`;
+  }
+
   // For a hidden single: the numbers outside the area that rule squares out, and the squares they rule out.
   function hiddenBlockers(v, s) {
     const [i, d] = s.place, blockers = new Set(), ruled = new Set();
@@ -901,7 +939,9 @@ button.chip { border: 0; cursor: pointer; }
     const hb = s && stage >= 1 && s.tech === "hidden" ? hiddenBlockers(o.v, s) : { blockers: new Set(), ruled: new Set() };
     const pattern = new Set(!s || stage < 1 ? (o.pat || []) : s.place ? (o.revealTarget || stage >= 2 ? [s.place[0]] : []) : s.pattern);
     const digs = s && stage >= 1 ? stepDigits(s) : null;
-    const elim = s && stage >= 2 && s.elim ? s.elim : [];
+    const elim = (s && stage >= 2 && s.elim ? s.elim : []).concat(o.strike || []);
+    const ghost = {}; for (const [j, d] of (o.ghost || [])) { ghost[j] = (ghost[j] || 0) | (1 << d); elim.push([j, d]); }
+    const lastSet = new Set(o.last || []);
     let h = `<div class="mini${focus.size ? " spot" : ""}" role="img" aria-label="Sudoku board">`;
     for (let i = 0; i < 81; i++) {
       const cls = [`cell r${ROW(i)} c${COL(i)}${BOX(i) % 2 ? " alt" : ""}`];
@@ -910,12 +950,13 @@ button.chip { border: 0; cursor: pointer; }
       if (pattern.has(i)) cls.push(s && s.place ? "target" : "pat");
       if (hb.blockers.has(i)) cls.push("blocker");
       if (hb.ruled.has(i)) cls.push("ruled");
+      if (lastSet.has(i)) cls.push("last");
       if (o.picked && o.picked.has(i)) cls.push("picked");
       if (o.marks && o.marks[i]) cls.push(o.marks[i]);
       let inner;
       if (o.v[i]) inner = o.v[i];
       else if (s && stage >= 2 && s.place && s.place[0] === i) { inner = s.place[1]; cls.push("placed"); }
-      else inner = showCands ? candHTML(o.cand[i], i, elim, focus.has(i) ? digs : null) : "";
+      else inner = showCands ? candHTML(o.cand[i] | (ghost[i] || 0), i, elim, focus.has(i) ? digs : null) : "";
       h += `<div class="${cls.join(" ")}" data-i="${i}">${inner}</div>`;
     }
     return h + "</div>";
@@ -1478,22 +1519,28 @@ button.chip { border: 0; cursor: pointer; }
     }).join("");
     for (const t of Object.keys(examples)) drawExample(t);
   }
-  function findExample(tech, done) {
-    let tries = 0;
+  function findExample(tech, done, accept) {
+    let tries = 0, fallback = null;
     (function attempt() {
       for (let k = 0; k < 3; k++) {
         tries++;
         const { puzzle, solution } = generate(tech === "hidden" || tech === "naked" ? 30 : 23, Math.random);
         const v = puzzle.slice(), cand = candsFrom(v);
+        let last = null;
         for (let s = 0; s < 120; s++) {
           const step = findStep(v, cand);
           if (!step) break;
           const filled = v.filter(Boolean).length;
-          if (step.tech === tech && (rank(tech) > 1 || filled > 34)) { done({ v: v.slice(), cand: cand.slice(), step, puzzle, solution }); return; }
+          if (step.tech === tech && (rank(tech) > 1 || filled > 34)) {
+            const ex = { v: v.slice(), cand: cand.slice(), step, puzzle, solution, prev: last };
+            if (!accept || accept(ex)) { done(ex); return; }
+            if (!fallback) fallback = ex;
+          }
+          last = { s: step, v: v.slice(), cand: cand.slice() };
           applyStep(v, cand, step);
         }
       }
-      if (tries >= 90) { done(null); return; }
+      if (tries >= (accept ? 30 : 90)) { done(fallback); return; }
       setTimeout(attempt, 0);
     })();
   }
@@ -1570,10 +1617,12 @@ button.chip { border: 0; cursor: pointer; }
   const art = n => /^[aeiox]/i.test(n) ? "an" : "a";
   const lname = t => t === "xwing" ? TECH[t].name : TECH[t].name.toLowerCase();
   const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  // Practice boards where the last move (a placed number) is what created the pattern.
+  const rippleBoard = ex => !!(ex.prev && ex.prev.s.place && unlockedBy(ex.prev, ex.step));
   function practiceStats(t) { DB.practice = DB.practice || {}; return DB.practice[t] = DB.practice[t] || { rounds: 0, clean: 0, streak: 0, best: 0 }; }
 
   function startPractice(t) {
-    P = { tech: t, mode: (DB.practiceMode || {})[t] || "guided", showCands: !(t === "hidden" || t === "naked"), next: null, loading: true, ex: null };
+    P = { tech: t, mode: (DB.practiceMode || {})[t] || "guided", showCands: !(t === "hidden" || t === "naked"), showLast: DB.practiceLast !== false, next: null, loading: true, ex: null };
     renderLessons();
     loadRound();
     const box = $("practice-" + t); if (box) box.scrollIntoView({ block: "start" });
@@ -1586,8 +1635,9 @@ button.chip { border: 0; cursor: pointer; }
       const singles = all.filter(s => s.tech === "hidden" || s.tech === "naked");
       const own = singles.filter(s => s.tech === t);
       if (!own.length) return false;
+      const keep = ex.step && own.find(s => stepKey(s) === stepKey(ex.step) && (s.tech !== "hidden" || s.unit === ex.step.unit));
       const roomy = own.filter(s => s.tech !== "hidden" || UNITS[s.unit].filter(j => !ex.v[j]).length >= 3);
-      ex.step = (roomy.length ? roomy : own)[Math.floor(Math.random() * (roomy.length || own.length))];
+      ex.step = keep || (roomy.length ? roomy : own)[Math.floor(Math.random() * (roomy.length || own.length))];
       ex.singles = singles;
       return true;
     }
@@ -1601,18 +1651,26 @@ button.chip { border: 0; cursor: pointer; }
       if (!P || P.tech !== t) return;
       if (ex && !prepare(t, ex)) { if ((tries || 0) < 6) { loadRound((tries || 0) + 1); return; } ex = null; }
       P.loading = false;
+      if (ex) ex.unlocked = rippleBoard(ex);
       Object.assign(P, { ex, phase: "find", picked: new Set(), digit: null, attempts: 0, clue: 0, match: null, marks: {}, fb: null, done: false, solvedStep: null, clueFocus: null });
       renderPractice();
-      findExample(t, nx => { if (P && P.tech === t) P.next = nx; });   // get the next board ready
+      findExample(t, nx => { if (P && P.tech === t) P.next = nx; }, rippleBoard);   // get the next board ready
     };
     if (P.next) { const nx = P.next; P.next = null; take(nx); }
-    else { P.loading = true; renderPractice(); findExample(t, take); }
+    else { P.loading = true; renderPractice(); findExample(t, take, rippleBoard); }
   }
   function target() {
     const t = P.tech, ex = P.ex;
     if (t === "hidden" || t === "naked") return P.mode === "guided" && t === "hidden" ? ex.step : (ex.singles.find(s => s.tech === t) || ex.step);
     return P.match || ex.instances[0];
   }
+  function lastMoveText() {
+    const pv = P.ex.prev;
+    if (!pv || !pv.s.place) return "";
+    const [i, d] = pv.s.place;
+    return `Last move: ${d} at ${where(i)} (corner flag). ${P.ex.unlocked ? `It just created ${t2(P.tech)}. ` : ""}`;
+  }
+  const t2 = t => t === "hidden" || t === "naked" ? "a sure square" : `${art(lname(t))} ${lname(t)}`;
   function taskText() {
     const t = P.tech, s = P.ex.step, name = lname(t);
     if (t === "hidden" && P.mode === "guided") return `In ${uName(s.unit)}, where must ${s.place[1]} go? Tap the square.`;
@@ -1724,7 +1782,9 @@ button.chip { border: 0; cursor: pointer; }
       return renderPractice();
     }
     let text;
-    if (t === "hidden" || t === "naked") {
+    const pv = P.ex.prev, fromLast = P.clue === 1 && P.ex.unlocked && pv && pv.s.place && P.phase === "find";
+    if (fromLast) text = `Start from the last move: the ${pv.s.place[1]} at ${where(pv.s.place[0])}. Look along its row, column and box for what changed.`;
+    else if (t === "hidden" || t === "naked") {
       if (P.clue === 1) text = t === "hidden" && P.mode === "guided" ? `Go through the empty squares of ${uName(s.unit)} one by one. For each, check whether its row or column already has ${aN(s.place[1])}.`
         : t === "hidden" ? `Try the number ${s.place[1]}. Look at each box and ask where ${s.place[1]} could go.` : `Look for a square in a crowded row, column or box.`;
       else { text = t === "naked" ? `Look in row ${ROW(s.place[0]) + 1}.` : `Look in ${uName(s.unit)}.`; P.clueFocus = t === "naked" ? UNITS[ROW(s.place[0])] : UNITS[s.unit]; }
@@ -1751,7 +1811,9 @@ button.chip { border: 0; cursor: pointer; }
     const board = P.done
       ? boardHTML({ puzzle: ex.puzzle, v: ex.v, cand: ex.cand, step: P.solvedStep, stage: 2, revealTarget: true, showCands: P.showCands })
       : boardHTML({ puzzle: ex.puzzle, v: ex.v, cand: ex.cand, step: null, stage: 0, showCands: P.showCands,
-          focus: P.clueFocus || (guided ? UNITS[ex.step.unit] : null), picked: P.picked, marks: P.marks, pat: P.phase === "elim" ? P.match.pattern : null });
+          focus: P.clueFocus || (guided ? UNITS[ex.step.unit] : null), picked: P.picked, marks: P.marks, pat: P.phase === "elim" ? P.match.pattern : null,
+          last: P.showLast && ex.prev && ex.prev.s.place ? [ex.prev.s.place[0]] : null,
+          ghost: P.showLast && P.showCands && ex.prev && ex.prev.s.place ? removedBy(ex.prev).filter(([j]) => !ex.v[j]) : null });
     const askDigit = single && !guided && !P.done && P.picked.size === 1;
     const nums = askDigit ? `<div class="pnums" aria-label="Pick the number">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-pd="${d}" aria-pressed="${P.digit === d}">${d}</button>`).join("")}</div>` : "";
     const fb = P.fb ? `<p class="fb ${P.fb.k}">${P.fb.k === "nope" ? "<b>Not quite.</b> " : ""}${P.fb.text}</p>` : "";
@@ -1760,7 +1822,9 @@ button.chip { border: 0; cursor: pointer; }
       : `${!single ? `<button class="btn primary small" data-pc="check">Check</button><button class="btn small" data-pc="clear">Clear</button>` : ""}
          <button class="btn small" data-pc="clue">${P.clue >= 2 ? "Show me" : "Give me a clue"}</button>
          <button class="btn small" data-pc="next">Skip</button><button class="btn small" data-pc="close">Done</button>`;
-    return head + opts + `<p class="task">${P.done ? "Round complete." : taskText()}</p>` + board + nums + fb + `<div class="row-btns">${btns}</div>`;
+    const lm = !P.done && P.showLast ? lastMoveText() : "";
+    const lastOpt = ex.prev && ex.prev.s.place ? `<label class="switch"><input type="checkbox" id="plast" ${P.showLast ? "checked" : ""}> Show the last move and what it removed</label>` : "";
+    return head + opts + `<p class="task">${P.done ? "Round complete." : (lm ? `<span class="sub" style="display:block;margin:0 0 4px">${lm}</span>` : "") + taskText()}</p>` + board + nums + fb + lastOpt + `<div class="row-btns">${btns}</div>`;
   }
   function renderPractice() {
     if (!P) return;
@@ -1793,7 +1857,11 @@ button.chip { border: 0; cursor: pointer; }
     else if (a === "guided" || a === "own") { P.mode = a; DB.practiceMode = Object.assign(DB.practiceMode || {}, { [P.tech]: a }); save(); P.ex = null; loadRound(); }
   }
 
-  lessonsEl.addEventListener("change", e => { if (e.target.id === "pcands" && P) { P.showCands = e.target.checked; renderPractice(); } });
+  lessonsEl.addEventListener("change", e => {
+    if (!P) return;
+    if (e.target.id === "pcands") { P.showCands = e.target.checked; renderPractice(); }
+    if (e.target.id === "plast") { P.showLast = e.target.checked; DB.practiceLast = P.showLast; save(); renderPractice(); }
+  });
   lessonsEl.addEventListener("click", e => {
     const pc = e.target.closest(".practice [data-i], .practice [data-pd], .practice [data-pc]");
     if (pc) { practiceClick(pc); return; }
@@ -1864,7 +1932,12 @@ button.chip { border: 0; cursor: pointer; }
       if (W.cands === "needed" && W.idx === firstAdv) lines.push({ k: "plan", l: "Candidates", t: "Singles alone can't go further, so now I write in every possible number for each empty square (what the Auto button does). The patterns from here on only show up in those candidates." });
       lines.push({ k: "why", l: "Thinking", t: th.reason });
       if (W.phase === 2) lines.push({ k: "result", l: "Move", t: th.result });
-      board = boardHTML({ puzzle: W.puzzle, v: st.v, cand: st.cand, step: st.s, stage: W.phase, revealTarget: true, showCands: cands });
+      const prevSt = W.idx ? W.path[W.idx - 1] : null;
+      const lastCells = prevSt ? (prevSt.s.place ? [prevSt.s.place[0]] : [...new Set(prevSt.s.elim.map(e => e[0]))]) : [];
+      if (W.phase === 1 && prevSt && unlockedBy(prevSt, st.s)) lines.splice(plan ? 1 : 0, 0, { k: "plan", l: "Follow the last move", t: `${prevSt.s.place ? `The ${prevSt.s.place[1]} just placed at ${where(prevSt.s.place[0])}` : `The candidates just crossed out`} (corner flag) is what made this move possible. After every move, check its row, column and box first.` });
+      if (W.phase === 2) lines.push({ k: "effect", l: "Effect", t: effectText(st, W.path[W.idx + 1] || null) });
+      board = boardHTML({ puzzle: W.puzzle, v: st.v, cand: st.cand, step: st.s, stage: W.phase, revealTarget: true, showCands: cands,
+        last: W.phase === 1 ? lastCells : (st.s.place ? [st.s.place[0]] : []), strike: W.phase === 2 && st.s.place && cands ? removedBy(st) : null });
       status = `Move ${W.idx + 1} of ${W.path.length} · ${TECH[st.s.tech].name}`;
     }
     const pct = Math.round(Math.min(W.idx, W.path.length) / W.path.length * 100);
