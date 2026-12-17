@@ -155,8 +155,9 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 .cell.focus { background: var(--focus); }
 /* Highlights read in greyscale too: the area being checked stays bright while the rest dims,
    the answer square gets a solid double ring, pattern squares a dashed ring. */
-.spot .cell:not(.focus):not(.blocker):not(.sel) { color: var(--muted); }
-.spot .cell:not(.focus):not(.blocker) .notes { opacity: 0.35; }
+.spot .cell:not(.focus):not(.blocker):not(.sel):not(.hit) { color: var(--muted); }
+.spot .cell:not(.focus):not(.blocker):not(.hit) .notes { opacity: 0.35; }
+.cell.hit { outline: 2px dotted var(--ink); outline-offset: -4px; }
 .cell.pat { outline: 2px dashed var(--ink); outline-offset: -5px; }
 .cell.blocker::after { content: ""; position: absolute; inset: 14%; border: 2px solid var(--ink); border-radius: 50%; pointer-events: none; }
 .cell.ruled { background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch) 5px 7px); }
@@ -175,7 +176,8 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 .notes span.hl { color: var(--ink); font-weight: 500; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); width: 1.45em; height: 1.45em; aspect-ratio: 1; justify-self: center; align-self: center; line-height: 1; }
 .notes.cand span { color: var(--ink); opacity: 0.7; }
 .notes.cand span.hl { color: var(--ink); opacity: 1; font-weight: 500; }
-.notes span.x { color: var(--error); text-decoration: line-through; text-decoration-thickness: 2px; opacity: 1; font-weight: 500; }
+.notes span.x { color: var(--error); font-weight: 700; opacity: 1; position: relative; background: var(--error-soft); border-radius: 3px; width: 1.4em; height: 1.4em; justify-self: center; align-self: center; line-height: 1; }
+.notes span.x::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; border-top: 1.5px solid var(--error); transform: rotate(-40deg); }
 .cell.pop { animation: pop 0.22s ease-out; }
 @keyframes pop { 50% { transform: scale(1.12); } }
 
@@ -752,7 +754,7 @@ button.chip { border: 0; cursor: pointer; }
     if (s.tech === "naked") return [s.place[0], ...PEERS[s.place[0]]];
     if (s.tech === "beyond") return [s.place[0], ...PEERS[s.place[0]]];
     if (s.tech === "pointing" || s.tech === "claiming") return [...new Set([...UNITS[s.unit], ...UNITS[s.line]])];
-    if (s.tech === "xwing") return [...new Set([...UNITS[s.lines[0]], ...UNITS[s.lines[1]]])];
+    if (s.tech === "xwing") return [...new Set([...UNITS[s.lines[0]], ...UNITS[s.lines[1]], ...UNITS[s.cross[0]], ...UNITS[s.cross[1]]])];
     return UNITS[s.unit];
   }
   const stepDigits = s => s.place ? [s.place[1]] : s.d ? [s.d] : s.digits;
@@ -942,6 +944,7 @@ button.chip { border: 0; cursor: pointer; }
     const elim = (s && stage >= 2 && s.elim ? s.elim : []).concat(o.strike || []);
     const ghost = {}; for (const [j, d] of (o.ghost || [])) { ghost[j] = (ghost[j] || 0) | (1 << d); elim.push([j, d]); }
     const lastSet = new Set(o.last || []);
+    const hits = new Set((s && stage >= 2 && s.elim ? s.elim : []).concat(o.strike || []).map(e => e[0]));
     let h = `<div class="mini${focus.size ? " spot" : ""}" role="img" aria-label="Sudoku board">`;
     for (let i = 0; i < 81; i++) {
       const cls = [`cell r${ROW(i)} c${COL(i)}${BOX(i) % 2 ? " alt" : ""}`];
@@ -951,6 +954,7 @@ button.chip { border: 0; cursor: pointer; }
       if (hb.blockers.has(i)) cls.push("blocker");
       if (hb.ruled.has(i)) cls.push("ruled");
       if (lastSet.has(i)) cls.push("last");
+      if (hits.has(i) && !o.v[i]) cls.push("hit");
       if (o.picked && o.picked.has(i)) cls.push("picked");
       if (o.marks && o.marks[i]) cls.push(o.marks[i]);
       let inner;
@@ -1571,6 +1575,11 @@ button.chip { border: 0; cursor: pointer; }
       setTimeout(attempt, 0);
     })();
   }
+  function removedList(s) {
+    const ls = s.elim.map(([i, d]) => `${d} from ${where(i)}`);
+    const list = ls.length > 1 ? ls.slice(0, -1).join("; ") + "; and " + ls[ls.length - 1] : ls[0];
+    return `That removes ${ls.length} candidate${ls.length === 1 ? "" : "s"}: ${list}.`;
+  }
   function drawExample(t) {
     const box = $("ex-" + t); if (!box) return;
     const ex = examples[t];
@@ -1581,7 +1590,7 @@ button.chip { border: 0; cursor: pointer; }
     const h = boardHTML({ puzzle: ex.puzzle, v: ex.v, cand: ex.cand, step: s, stage });
     const text = stage === 0 ? `Can you find it? ${e.pointer}`
       : stage === 1 ? (s.place ? `The highlighted squares are where to look. ${TECH[t].spot.split(". ")[0]}.` : e.detail.split(" That removes")[0])
-      : (s.place ? e.detail : `${e.detail.match(/That removes.*$/)[0]} The crossed-out candidates can be removed.`);
+      : (s.place ? e.detail : `${removedList(s)} They're crossed out on the board, in the squares with a dotted ring.`);
     box.innerHTML = h + `<div class="explain">${text}</div><div class="row-btns">${stage < 2 ? `<button class="btn primary small" data-stage="${t}">${stage === 0 ? "Show the pattern" : s.place ? "Show the answer" : "Show what it removes"}</button>` : ""}${stage > 0 ? `<button class="btn small" data-restart="${t}">Start over</button>` : ""}</div>`;
   }
   // ---------- Moments from your own game ----------
