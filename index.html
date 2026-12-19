@@ -199,6 +199,13 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 }
 .tool svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
+/* ---------- pause ---------- */
+.timebtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 5px 10px 5px 8px; font: 500 0.85rem var(--font-num); cursor: pointer; font-variant-numeric: tabular-nums; }
+.timebtn svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2.5; fill: none; stroke-linecap: round; }
+.timebtn b { font-weight: 500; }
+.pausepanel { align-items: center; justify-content: center; text-align: center; gap: 12px; margin: 0 auto; }
+.pausepanel .row-btns { justify-content: center; }
+.is-paused .tools, .is-paused .pad, .is-paused #selinfo { opacity: 0.35; pointer-events: none; }
 /* ---------- game bar, picker, bottom tabs ---------- */
 .gamebar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .picker-btn {
@@ -369,7 +376,7 @@ button.chip { border: 0; cursor: pointer; }
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>
       <div class="meta" id="meta">
-        <span>Time <b id="time">00:00</b></span>
+        <button class="timebtn" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><b id="time">00:00</b></button>
         <span>Mistakes <b id="mistakes">0</b></span>
       </div>
     </div>
@@ -390,6 +397,7 @@ button.chip { border: 0; cursor: pointer; }
         <span class="spacer"></span>
         <button class="btn primary" id="newBtn">New puzzle</button>
       </div>
+      <div class="row-btns"><button class="btn small" id="pickRestart">Restart this puzzle</button></div>
       <div class="confirm" id="confirm" hidden>
         <span>Start a new <b id="confirmLevel"></b> puzzle? This one will be replaced.</span>
         <button class="btn primary" id="confirmYes">Start new</button>
@@ -400,6 +408,15 @@ button.chip { border: 0; cursor: pointer; }
     <div class="panel" id="review" hidden></div>
 
     <div class="board" id="board" role="grid" aria-label="Sudoku board"></div>
+    <div class="panel pausepanel" id="pausePanel" hidden>
+      <h2>Paused</h2>
+      <p class="sub" id="pauseWhy" style="margin:0"></p>
+      <div class="row-btns"><button class="btn primary" id="resumeBtn">Resume</button><button class="btn" id="restartBtn">Restart this puzzle</button></div>
+      <div class="row-btns" id="restartConfirm" hidden>
+        <span class="sub" style="margin:0">Clear your numbers, notes, time and mistakes and start this puzzle again?</span>
+        <button class="btn primary small" id="restartYes">Restart</button><button class="btn small" id="restartNo">Cancel</button>
+      </div>
+    </div>
 
     <div class="hintbar" id="hintbar" hidden aria-live="polite">
       <div>
@@ -427,7 +444,7 @@ button.chip { border: 0; cursor: pointer; }
 
     <label class="switch"><input type="checkbox" id="coachToggle"> Coach tips while I play (explains mistakes, shows what each move opens up, nudges when I'm stuck)</label>
 
-    <p class="help">Tap the level button at the top to switch between the daily puzzles and a new game. Notes on many squares: drag across the board, or turn on Select and tap squares, then tap numbers. Auto fills in every possible note for you. Keyboard: arrows to move (<kbd>Shift</kbd> to add squares), <kbd>1</kbd>–<kbd>9</kbd> to fill, <kbd>N</kbd> notes, <kbd>H</kbd> hint, <kbd>Del</kbd> erase, <kbd>Z</kbd> undo.</p>
+    <p class="help">Tap the level button at the top to switch between the daily puzzles and a new game. Notes on many squares: drag across the board, or turn on Select and tap squares, then tap numbers. Auto fills in every possible note for you. Keyboard: arrows to move (<kbd>Shift</kbd> to add squares), <kbd>1</kbd>–<kbd>9</kbd> to fill, <kbd>N</kbd> notes, <kbd>H</kbd> hint, <kbd>P</kbd> pause, <kbd>Del</kbd> erase, <kbd>Z</kbd> undo. Tap the time to pause; the game also pauses itself when you switch away or after 3 quiet minutes.</p>
   </section>
 
   <!-- ================= LEARN ================= -->
@@ -1036,6 +1053,8 @@ button.chip { border: 0; cursor: pointer; }
     S = DB.games[curKey];
     history = []; hint = null; sel = S.values.findIndex(v => !v); if (sel < 0) sel = 40;
     multi = new Set([sel]); lastProgressAt = S.elapsed; nudged = false;
+    if (typeof setPaused === "function" && paused) { paused = false; $("pausePanel").hidden = true; boardEl.hidden = false; $("view-play").classList.remove("is-paused"); }
+    noteActivity();
     $("confirm").hidden = true;
     save(); render();
   }
@@ -1196,9 +1215,47 @@ button.chip { border: 0; cursor: pointer; }
     fitBoard();
   }
 
+  // ---------- Pause, auto-pause and restart ----------
+  let paused = false, lastActive = Date.now(), activeElapsed = 0;
+  const IDLE_PAUSE = 180, IDLE_KEEP = 60;    // pause after 3 quiet minutes; count only the first of them
+  function noteActivity() { lastActive = Date.now(); if (S) activeElapsed = S.elapsed; }
+  function setPaused(on, why) {
+    if (!S || (on && S.won)) on = false;
+    paused = on;
+    $("pausePanel").hidden = !on; boardEl.hidden = on;
+    $("view-play").classList.toggle("is-paused", on);
+    $("restartConfirm").hidden = true;
+    $("pauseBtn").setAttribute("aria-label", on ? "Resume" : "Pause");
+    $("pauseBtn").querySelector("svg").innerHTML = on ? '<path d="M8 5l11 7-11 7z"/>' : '<path d="M9 6v12M15 6v12"/>';
+    if (on) {
+      $("pauseWhy").textContent = why || "The clock is stopped and the board is hidden until you resume.";
+      const w = boardEl.style.width || (boardEl.offsetWidth + "px");
+      $("pausePanel").style.width = w; $("pausePanel").style.minHeight = w;
+      hint = null;
+    } else noteActivity();
+    save();
+    if (!on) render();
+  }
+  function restartPuzzle() {
+    Object.assign(S, { id: uid4(), values: S.puzzle.slice(), notes: new Array(81).fill(0), mistakes: 0, hintsUsed: 0, hintCells: [], elapsed: 0, won: false, log: [], autoNotes: false });
+    delete S.analysis;
+    history = []; hint = null; lastProgressAt = 0; nudged = false;
+    sel = S.values.findIndex(x => !x); if (sel < 0) sel = 40; multi = new Set([sel]);
+    $("review").dataset.key = "";
+    setPaused(false); setPicker(false);
+  }
+  $("pauseBtn").onclick = () => setPaused(!paused);
+  $("resumeBtn").onclick = () => setPaused(false);
+  $("restartBtn").onclick = () => { $("restartConfirm").hidden = false; };
+  $("restartNo").onclick = () => { $("restartConfirm").hidden = true; };
+  $("restartYes").onclick = restartPuzzle;
+  $("pickRestart").onclick = () => { setPicker(false); setPaused(true, "Restart this puzzle? You can also resume where you left off."); $("restartConfirm").hidden = false; };
+  ["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, noteActivity, true));
+  window.addEventListener("blur", () => { if (view === "play" && S && !S.won && !paused) setPaused(true, "Paused while you were in another app or window."); });
+
   // Size the board so the board, tools and number pad all fit on one screen without scrolling.
   function fitBoard() {
-    if (view !== "play") return;
+    if (view !== "play" || paused) return;
     const wrapW = document.querySelector(".wrap").clientWidth;
     const top = boardEl.getBoundingClientRect().top + window.scrollY;
     const below = padEl.getBoundingClientRect().bottom - boardEl.getBoundingClientRect().bottom;
@@ -2191,6 +2248,7 @@ button.chip { border: 0; cursor: pointer; }
 
   document.addEventListener("keydown", e => {
     if (view !== "play" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (paused && e.key !== "p" && e.key !== "P") return;
     if (e.target.tagName === "INPUT") return;
     const k = e.key, r = ROW(sel), c = COL(sel);
     if (/^[1-9]$/.test(k)) { input(+k); e.preventDefault(); }
@@ -2198,6 +2256,7 @@ button.chip { border: 0; cursor: pointer; }
     else if (k === "n" || k === "N") { notesMode = !notesMode; render(); }
     else if (k === "z" || k === "Z") undo();
     else if (k === "h" || k === "H") hintStep();
+    else if (k === "p" || k === "P") setPaused(!paused);
     else if (k === "Escape") { multi = new Set([sel]); hint = null; render(); }
     else if (k.startsWith("Arrow")) {
       const nr = k === "ArrowUp" ? (r + 8) % 9 : k === "ArrowDown" ? (r + 1) % 9 : r;
@@ -2211,7 +2270,13 @@ button.chip { border: 0; cursor: pointer; }
   setInterval(() => {
     if (!S || document.hidden) return;
     if (S.daily && S.date !== todayKey() && S.won) { openDaily(DB.dailyLevel); return; }
-    if (S.won) return;
+    if (S.won || paused) return;
+    if (view === "play" && (Date.now() - lastActive) / 1000 >= IDLE_PAUSE) {
+      S.elapsed = Math.min(S.elapsed, activeElapsed + IDLE_KEEP);
+      setPaused(true, "Paused after 3 minutes without a move. Only the first minute of that quiet time counts.");
+      $("time").textContent = fmt(S.elapsed);
+      return;
+    }
     S.elapsed++; $("time").textContent = fmt(S.elapsed);
     if (S.elapsed % 5 === 0) save();
     // Coach nudge after 90 seconds without progress
@@ -2227,7 +2292,11 @@ button.chip { border: 0; cursor: pointer; }
     }
   }, 1000);
   // Save when the app is sent to the background (phones may close it without warning).
-  document.addEventListener("visibilitychange", () => { if (document.hidden && S) save(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden || !S) return;
+    if (view === "play" && !S.won && !paused) setPaused(true, "Paused while you were away.");
+    save();
+  });
 
   reopenCurrent();
   window.scrollTo(0, 0);
