@@ -1130,7 +1130,7 @@ button.chip { border: 0; cursor: pointer; }
     const candCells = showCand ? new Set(showCand.cells) : null;
     const rp = hint && hint.coach && hint.ripple ? hint.ripple : null;
     boardEl.classList.toggle("spot", focus.size > 0);
-    const blockers = new Set(st && st.blockers || []), ruled = new Set(st && st.ruled || []);
+    const blockers = new Set(st && st.blockers || []), ruled = new Set(st && st.ruled || []), hitSet = new Set(st && st.hits || []);
     for (let i = 0; i < 81; i++) {
       const el = cells[i];
       const given = S.puzzle[i] !== 0;
@@ -1144,6 +1144,7 @@ button.chip { border: 0; cursor: pointer; }
       el.classList.toggle("focus", focus.has(i) && i !== sel);
       el.classList.toggle("blocker", blockers.has(i));
       el.classList.toggle("ruled", ruled.has(i));
+      el.classList.toggle("hit", hitSet.has(i));
       el.classList.toggle("same", !hint && !isMulti && i !== sel && sv && v[i] === sv);
       el.classList.toggle("peer", !hint && !isMulti && peerSet.has(i));
       el.classList.toggle("hinted", S.hintCells.includes(i));
@@ -1153,12 +1154,12 @@ button.chip { border: 0; cursor: pointer; }
         el.textContent = v[i];
         el.setAttribute("aria-label", `Row ${r}, column ${c}: ${v[i]}${given ? " (given)" : ""}`);
       } else if (candCells && candCells.has(i)) {
-        el.innerHTML = candHTML(showCand.start[i], i, showCand.elim, showCand.digits);
+        el.innerHTML = candHTML(showCand.start[i], i, showCand.elim, pattern.size ? (pattern.has(i) ? showCand.digits : null) : showCand.digits);
         el.setAttribute("aria-label", `Row ${r}, column ${c}: candidates ${digitsOf(showCand.start[i]).join(", ")}`);
       } else if (S.notes[i] || (rp && rp.notes.includes(i))) {
         const gone = rp && rp.notes.includes(i) ? rp.d : 0;
         let h = '<div class="notes">';
-        for (let d = 1; d <= 9; d++) { const on = S.notes[i] & (1 << d); h += `<span class="${d === gone ? "x" : on && d === sv ? "hl" : ""}">${on || d === gone ? d : ""}</span>`; }
+        for (let d = 1; d <= 9; d++) { const on = S.notes[i] & (1 << d); h += `<span class="${d === gone ? "x" : on && d === sv && !hint ? "hl" : ""}">${on || d === gone ? d : ""}</span>`; }
         el.innerHTML = h + "</div>";
         el.setAttribute("aria-label", `Row ${r}, column ${c}: empty, notes ${digitsOf(S.notes[i]).join(", ")}`);
       } else {
@@ -1203,7 +1204,7 @@ button.chip { border: 0; cursor: pointer; }
 
     $("hintbar").hidden = !hint;
     if (hint) {
-      $("hintStep").textContent = hint.coach ? "Coach" : `Hint · step ${hint.step} of ${hint.steps.length}`;
+      $("hintStep").textContent = hint.coach ? "Coach" : hint.kind === "show" ? `${TECH[hint.learn].name} · step ${hint.step} of ${hint.steps.length}` : `Hint · step ${hint.step} of ${hint.steps.length}`;
       $("hintText").textContent = st.text;
       $("hintMore").hidden = !st.next;
       $("hintMore").textContent = st.next || "";
@@ -1339,6 +1340,15 @@ button.chip { border: 0; cursor: pointer; }
       hint = buildHint(); if (!hint) return;
       hint.step = 1; multi = new Set([sel]); render(); return;
     }
+    if (hint.kind === "show" && hint.step < hint.steps.length) {
+      hint.step++;
+      if (hint.reveal && hint.step === hint.steps.length) { S.hintsUsed++; save(); }
+      render(); return;
+    }
+    if (hint.kind === "show") {
+      if (hint.apply && hint.apply.length) { pushHistory(); for (const [i, d] of hint.apply) S.notes[i] &= ~(1 << d); save(); }
+      hint = null; render(); return;
+    }
     if (hint.step < hint.steps.length) {
       hint.step++;
       if (hint.steps[hint.step - 1].target != null) { sel = hint.steps[hint.step - 1].target; multi = new Set([sel]); }
@@ -1368,12 +1378,36 @@ button.chip { border: 0; cursor: pointer; }
     }
     fresh.sort((a, b) => rank(a.tech) - rank(b.tech));
     const lead = nNotes ? `That ${d} cleared ${d} from ${nNotes} of your notes (struck through).` : `That ${d} is in.`;
-    if (!fresh.length) return `${lead} Nothing new opens up nearby, so look elsewhere next.`;
+    if (!fresh.length) return { text: `${lead} Nothing new opens up nearby, so look elsewhere next.`, x: null };
     const x = fresh[0];
     const what = x.tech === "hidden" ? `just one spot for ${x.place[1]} in ${uName(x.unit)}`
       : x.tech === "naked" ? `a square in row ${ROW(x.place[0]) + 1} with only one possible number`
       : `${art(lname(x.tech))} ${lname(x.tech)} in ${x.tech === "xwing" ? "two lines" : uName(x.unit)}`;
-    return `${lead} It leaves ${what}${fresh.length > 1 ? `, plus ${fresh.length - 1} more opening${fresh.length > 2 ? "s" : ""}` : ""}.`;
+    return { text: `${lead} It leaves ${what}${fresh.length > 1 ? `, plus ${fresh.length - 1} more opening${fresh.length > 2 ? "s" : ""}` : ""}.`, x };
+  }
+  function showOpening(x) {
+    const v = correctValues(), cand = candsFrom(v), name = lname(x.tech);
+    if (x.place) {
+      const [i, d] = x.place;
+      const lastOne = x.tech === "hidden" && UNITS[x.unit].filter(j => !v[j]).length === 1;
+      const first = x.tech === "hidden"
+        ? Object.assign({ text: lastOne ? `Look at ${uName(x.unit)}: it has only one empty square left, so the missing number, ${d}, goes there. Can you see it?`
+            : `Look at ${uName(x.unit)}. The circled ${d}s rule out the hatched squares, so ${d} has only one place left there. Can you see it?`, focus: UNITS[x.unit], next: "Show the square" }, blockersOf(x))
+        : { text: `Look at row ${ROW(i) + 1}. One empty square there has only one number that fits: its row, column and box already use the other eight. Can you see it?`, focus: UNITS[ROW(i)], next: "Show the square" };
+      hint = { kind: "show", reveal: true, learn: x.tech, step: 1, steps: [first,
+        Object.assign({ text: `${x.tech === "hidden" ? hiddenReason(v, x) : nakedReason(v, x)} Fill it in yourself when you're ready.`, focus: stepCells(x), target: i }, x.tech === "hidden" ? blockersOf(x) : {})] };
+    } else {
+      const area = stepCells(x), cells = [...new Set(area.concat(x.elim.map(e => e[0])))].filter(i => !v[i]);
+      const hits = [...new Set(x.elim.map(e => e[0]))];
+      const inNotes = x.elim.filter(([i, d]) => S.notes[i] & (1 << d));
+      hint = { kind: "show", learn: x.tech, apply: inNotes, step: 1, steps: [
+        { text: `Here's the ${name}, in the dashed squares. ${explain(x).detail.replace(/ That removes.*$/, "")}`, focus: area, pattern: x.pattern,
+          cand: { cells, start: cand, elim: [], digits: stepDigits(x) }, next: "Show what it removes" },
+        { text: `${removedList(x)} They're struck through in the dotted squares.${inNotes.length ? "" : " Your notes don't have them yet, so there's nothing to change there."}`, focus: area, pattern: x.pattern, hits,
+          cand: { cells, start: cand, elim: x.elim, digits: stepDigits(x) }, next: inNotes.length ? `Cross ${inNotes.length === 1 ? "it" : "them"} off my notes` : null },
+      ] };
+    }
+    multi = new Set([sel]); render();
   }
   function coachSay(text, focus, extra) {
     hint = Object.assign({ coach: true, step: 1, steps: [{ text, focus: focus || [] }] }, extra || {});
@@ -1430,7 +1464,9 @@ button.chip { border: 0; cursor: pointer; }
       if (DB.coach) {
         const adv = rank(tech) >= 2 && rank(tech) <= 4;
         const praise = adv ? `Nice. That square needed ${art(lname(tech))} ${lname(tech)} to prove. ` : "";
-        coachSay(praise + moveEffect(before, sel, d, noteHits.length), [], { learn: adv ? tech : null, ripple: { i: sel, d, notes: noteHits } });
+        const eff = moveEffect(before, sel, d, noteHits.length);
+        coachSay(praise + eff.text, [], { learn: eff.x ? eff.x.tech : adv ? tech : null, opening: eff.x, ripple: { i: sel, d, notes: noteHits } });
+        if (eff.x) Object.assign(hint.steps[0], { next: "Show it on the board", action: "show" });
       }
     }
     cells[sel].classList.remove("pop"); void cells[sel].offsetWidth; cells[sel].classList.add("pop");
@@ -2224,7 +2260,12 @@ button.chip { border: 0; cursor: pointer; }
   $("eraseBtn").onclick = erase;
   $("hintBtn").onclick = hintStep;
   $("autoBtn").onclick = autoNotes;
-  $("hintMore").onclick = () => { const st = hint && hint.steps[hint.step - 1]; if (st && st.action === "hint") { hint = null; } hintStep(); };
+  $("hintMore").onclick = () => {
+    const st = hint && hint.steps[hint.step - 1];
+    if (st && st.action === "show" && hint.opening) { showOpening(hint.opening); return; }
+    if (st && st.action === "hint") { hint = null; }
+    hintStep();
+  };
   $("hintLearn").onclick = () => openLesson(hint.learn);
   $("hintClose").onclick = () => { hint = null; render(); };
   $("notesBtn").onclick = () => { notesMode = !notesMode; render(); };
