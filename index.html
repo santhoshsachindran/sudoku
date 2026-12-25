@@ -190,6 +190,12 @@ h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 .hintbar p { margin: 2px 0 0; font-size: 0.95rem; line-height: 1.45; font-weight: 500; }
 .hintbar .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .hintbar .btn { padding: 7px 12px; }
+.hintbar.strip { flex-direction: row; align-items: center; justify-content: space-between; height: 58px; padding: 6px 12px; overflow: hidden; }
+.hintbar.strip > div:first-child { min-width: 0; }
+.hintbar.strip .step { display: none; }
+.hintbar.strip p { margin: 0; font-size: 0.9rem; line-height: 1.3; }
+.hintbar.strip .row { flex: none; }
+.hintbar.idle { background: var(--paper); border: 1px solid var(--line); color: var(--muted); }
 
 .tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .tool {
@@ -442,7 +448,7 @@ button.chip { border: 0; cursor: pointer; }
     <p class="selinfo" id="selinfo"></p>
     <div class="pad" id="pad"></div>
 
-    <label class="switch"><input type="checkbox" id="coachToggle"> Coach tips while I play (explains mistakes, shows what each move opens up, nudges when I'm stuck)</label>
+    <label class="switch"><input type="checkbox" id="coachToggle"> Coach tips while I play (points to a good next place to look, more so when I'm stuck)</label>
 
     <p class="help">Tap the level button at the top to switch between the daily puzzles and a new game. Notes on many squares: drag across the board, or turn on Select and tap squares, then tap numbers. Auto fills in every possible note for you. Keyboard: arrows to move (<kbd>Shift</kbd> to add squares), <kbd>1</kbd>–<kbd>9</kbd> to fill, <kbd>N</kbd> notes, <kbd>H</kbd> hint, <kbd>P</kbd> pause, <kbd>Del</kbd> erase, <kbd>Z</kbd> undo. Tap the time to pause; the game also pauses itself when you switch away or after 3 quiet minutes.</p>
   </section>
@@ -722,8 +728,8 @@ button.chip { border: 0; cursor: pointer; }
   }
 
   // Next logical placement, plus the elimination steps needed to reach it.
-  function nextMove(v0, solution) {
-    const v = v0.slice(), cand = candsFrom(v), start = cand.slice(), chain = [];
+  function nextMove(v0, solution, cand0) {
+    const v = v0.slice(), cand = (cand0 || candsFrom(v)).slice(), start = cand.slice(), chain = [];
     for (let k = 0; k < 60; k++) {
       const s = findStep(v, cand);
       if (!s) break;
@@ -1029,7 +1035,7 @@ button.chip { border: 0; cursor: pointer; }
   }
   const dailyKey = level => `daily:${todayKey()}:${level}`;
   let S, curKey, sel = 40, multi = new Set([40]), notesMode = false, selectMode = false, history = [], hint = null, pendingLevel = null;
-  let lastProgressAt = 0, nudged = false, view = "play";
+  let lastProgressAt = 0, view = "play";
 
   function openDaily(level) {
     DB.mode = "daily"; DB.dailyLevel = level;
@@ -1052,7 +1058,7 @@ button.chip { border: 0; cursor: pointer; }
   function load() {
     S = DB.games[curKey];
     history = []; hint = null; sel = S.values.findIndex(v => !v); if (sel < 0) sel = 40;
-    multi = new Set([sel]); lastProgressAt = S.elapsed; nudged = false;
+    multi = new Set([sel]); lastProgressAt = S.elapsed; helpLevel = 0; ripple = null; stayedWith = 0; stayQuiet = 0;
     if (typeof setPaused === "function" && paused) { paused = false; $("pausePanel").hidden = true; boardEl.hidden = false; $("view-play").classList.remove("is-paused"); }
     noteActivity();
     $("confirm").hidden = true;
@@ -1104,7 +1110,8 @@ button.chip { border: 0; cursor: pointer; }
       multi = new Set([i]); sel = i; dragging = true;
       try { boardEl.setPointerCapture(e.pointerId); } catch (err) {}
     }
-    if (hint && hint.coach) hint = null;
+    ripple = null;
+    if (hint && hint.coach) hint.steps[0].focus = [];
     render();
   });
   boardEl.addEventListener("pointermove", e => {
@@ -1128,7 +1135,7 @@ button.chip { border: 0; cursor: pointer; }
     const target = st && st.target != null ? st.target : -1;
     const showCand = st && st.cand ? st.cand : null;
     const candCells = showCand ? new Set(showCand.cells) : null;
-    const rp = hint && hint.coach && hint.ripple ? hint.ripple : null;
+    const rp = ripple, plain = !hint || (hint.coach && !focus.size);
     boardEl.classList.toggle("spot", focus.size > 0);
     const blockers = new Set(st && st.blockers || []), ruled = new Set(st && st.ruled || []), hitSet = new Set(st && st.hits || []);
     for (let i = 0; i < 81; i++) {
@@ -1145,8 +1152,8 @@ button.chip { border: 0; cursor: pointer; }
       el.classList.toggle("blocker", blockers.has(i));
       el.classList.toggle("ruled", ruled.has(i));
       el.classList.toggle("hit", hitSet.has(i));
-      el.classList.toggle("same", !hint && !isMulti && i !== sel && sv && v[i] === sv);
-      el.classList.toggle("peer", !hint && !isMulti && peerSet.has(i));
+      el.classList.toggle("same", plain && !isMulti && i !== sel && sv && v[i] === sv);
+      el.classList.toggle("peer", plain && !isMulti && peerSet.has(i));
       el.classList.toggle("hinted", S.hintCells.includes(i));
       el.classList.toggle("last", !!(rp && rp.i === i));
       const r = ROW(i) + 1, c = COL(i) + 1;
@@ -1159,7 +1166,7 @@ button.chip { border: 0; cursor: pointer; }
       } else if (S.notes[i] || (rp && rp.notes.includes(i))) {
         const gone = rp && rp.notes.includes(i) ? rp.d : 0;
         let h = '<div class="notes">';
-        for (let d = 1; d <= 9; d++) { const on = S.notes[i] & (1 << d); h += `<span class="${d === gone ? "x" : on && d === sv && !hint ? "hl" : ""}">${on || d === gone ? d : ""}</span>`; }
+        for (let d = 1; d <= 9; d++) { const on = S.notes[i] & (1 << d); h += `<span class="${d === gone ? "x" : on && d === sv && plain ? "hl" : ""}">${on || d === gone ? d : ""}</span>`; }
         el.innerHTML = h + "</div>";
         el.setAttribute("aria-label", `Row ${r}, column ${c}: empty, notes ${digitsOf(S.notes[i]).join(", ")}`);
       } else {
@@ -1202,15 +1209,25 @@ button.chip { border: 0; cursor: pointer; }
       ? `${multi.size} squares selected. Numbers add or remove notes in all of them.`
       : selectMode ? "Multi-select is on. Tap squares to add them." : notesMode ? "Notes mode is on." : "";
 
-    $("hintbar").hidden = !hint;
+    // Coach strip: always the same height, so the board never moves.
+    const strip = !!DB.coach && !S.won && !!(!hint || hint.coach);
+    $("hintbar").classList.toggle("strip", strip);
+    $("hintbar").classList.toggle("idle", strip && !hint);
+    $("hintbar").hidden = !hint && !strip;
+    $("selinfo").hidden = strip;
     if (hint) {
       $("hintStep").textContent = hint.coach ? "Coach" : hint.kind === "show" ? `${TECH[hint.learn].name} · step ${hint.step} of ${hint.steps.length}` : `Hint · step ${hint.step} of ${hint.steps.length}`;
       $("hintText").textContent = st.text;
       $("hintMore").hidden = !st.next;
       $("hintMore").textContent = st.next || "";
-      $("hintLearn").hidden = !hint.learn;
+      $("hintLearn").hidden = strip || !hint.learn;
       if (hint.learn) $("hintLearn").textContent = `Learn: ${TECH[hint.learn].name}`;
+    } else if (strip) {
+      $("hintStep").textContent = "Coach";
+      $("hintText").textContent = $("selinfo").textContent || "Keep going. I'll speak up when it helps.";
+      $("hintMore").hidden = $("hintLearn").hidden = true;
     }
+    $("hintClose").hidden = strip;
     renderReview();
     $("time").textContent = fmt(S.elapsed);
     fitBoard();
@@ -1233,14 +1250,14 @@ button.chip { border: 0; cursor: pointer; }
       const w = boardEl.style.width || (boardEl.offsetWidth + "px");
       $("pausePanel").style.width = w; $("pausePanel").style.minHeight = w;
       hint = null;
-    } else noteActivity();
+    } else { noteActivity(); madeProgress(); }
     save();
     if (!on) render();
   }
   function restartPuzzle() {
     Object.assign(S, { id: uid4(), values: S.puzzle.slice(), notes: new Array(81).fill(0), mistakes: 0, hintsUsed: 0, hintCells: [], elapsed: 0, won: false, log: [], autoNotes: false });
     delete S.analysis;
-    history = []; hint = null; lastProgressAt = 0; nudged = false;
+    history = []; hint = null; lastProgressAt = 0; helpLevel = 0; ripple = null; stayedWith = 0; stayQuiet = 0;
     sel = S.values.findIndex(x => !x); if (sel < 0) sel = 40; multi = new Set([sel]);
     $("review").dataset.key = "";
     setPaused(false); setPicker(false);
@@ -1306,7 +1323,7 @@ button.chip { border: 0; cursor: pointer; }
         { text: `The ${S.values[bad]} at ${where(bad)} doesn't belong there.`, target: bad, focus: [], next: "Erase it" },
       ],
     };
-    const res = nextMove(correctValues(), S.solution);
+    const res = nextMove(correctValues(), S.solution, boardCands().cand);
     if (!res) return null;
     const P = res.place, [t, d] = P.place, ep = explain(P);
     if (!res.chain.length) {
@@ -1346,7 +1363,7 @@ button.chip { border: 0; cursor: pointer; }
       render(); return;
     }
     if (hint.kind === "show") {
-      if (hint.apply && hint.apply.length) { pushHistory(); for (const [i, d] of hint.apply) S.notes[i] &= ~(1 << d); save(); }
+      if (hint.apply && hint.apply.length) { pushHistory(); for (const [i, d] of hint.apply) S.notes[i] &= ~(1 << d); save(); madeProgress(); hint = null; if (DB.coach) coachAfterNotes(); render(); return; }
       hint = null; render(); return;
     }
     if (hint.step < hint.steps.length) {
@@ -1360,39 +1377,111 @@ button.chip { border: 0; cursor: pointer; }
     else {
       S.values[t] = hint.digit; clearNotesAround(t, hint.digit); S.hintCells.push(t);
       S.log.push({ t: S.elapsed, i: t, d: hint.digit, k: "hint", tech: hint.tech });
-      lastProgressAt = S.elapsed; nudged = false;
+      madeProgress();
     }
     S.hintsUsed++; sel = t; multi = new Set([t]); hint = null;
     checkWin(); save(); render();
   }
 
-  // Coach: what the number you just placed removed, and what it opened up (without naming the square).
-  function moveEffect(v0, i, d, nNotes) {
-    const v1 = v0.slice(); v1[i] = d;
-    const before = new Set(openings(v0, candsFrom(v0)).map(stepKey));
-    const fresh = [], seen = new Set();
-    for (const x of openings(v1, candsFrom(v1))) {
-      const k = stepKey(x);
-      if (before.has(k) || seen.has(k)) continue;
-      seen.add(k); fresh.push(x);
-    }
-    fresh.sort((a, b) => rank(a.tech) - rank(b.tech));
-    const lead = nNotes ? `That ${d} cleared ${d} from ${nNotes} of your notes (struck through).` : `That ${d} is in.`;
-    if (!fresh.length) return { text: `${lead} Nothing new opens up nearby, so look elsewhere next.`, x: null };
-    const x = fresh[0];
-    const what = x.tech === "hidden" ? `just one spot for ${x.place[1]} in ${uName(x.unit)}`
-      : x.tech === "naked" ? `a square in row ${ROW(x.place[0]) + 1} with only one possible number`
-      : `${art(lname(x.tech))} ${lname(x.tech)} in ${x.tech === "xwing" ? "two lines" : uName(x.unit)}`;
-    return { text: `${lead} It leaves ${what}${fresh.length > 1 ? `, plus ${fresh.length - 1} more opening${fresh.length > 2 ? "s" : ""}` : ""}.`, x };
+  // ---------- Coach ----------
+  // Reads only the current board, plus your notes once every empty square has some.
+  // Singles always come first; patterns are named only when no single is left and notes are in.
+  let ripple = null, helpLevel = 0, stayedWith = 0, stayQuiet = 0;
+  const madeProgress = () => { lastProgressAt = S.elapsed; helpLevel = 0; };
+  function boardCands() {
+    const v = correctValues(), cand = candsFrom(v);
+    const empty = [...Array(81).keys()].filter(i => !v[i]);
+    // A few pencil marks don't mean "only these fit", so notes count only when they're complete.
+    const full = empty.length > 0 && empty.every(i => S.notes[i] & (1 << S.solution[i]));
+    if (full) empty.forEach(i => { cand[i] &= S.notes[i]; });
+    return { v, cand, full };
   }
+  const gaps = (v, u) => UNITS[u].filter(j => !v[j]).length;
+  function coachState() {
+    const st = boardCands(), all = openings(st.v, st.cand);
+    st.singles = all.filter(x => x.place && !S.values[x.place[0]]);
+    st.patterns = all.filter(x => !x.place).sort((a, b) => rank(a.tech) - rank(b.tech));
+    st.bad = S.values.findIndex((d, i) => d && !S.puzzle[i] && d !== S.solution[i]);
+    return st;
+  }
+  const singleKey = x => x.place.join(":");
+  // The easiest single to point at: nearly full areas, then boxes, then lines, then one-option squares.
+  function easiest(st, list) {
+    const left = d => 9 - st.v.filter(x => x === d).length;
+    const cost = x => x.tech === "naked"
+      ? Math.min(...CELL_UNITS(x.place[0]).map(u => gaps(st.v, u))) <= 3 ? 20 : 60
+      : gaps(st.v, x.unit) <= 3 ? gaps(st.v, x.unit) : (x.unit >= 18 ? 30 : 45) + left(x.place[1]);
+    return list.slice().sort((p, q) => cost(p) - cost(q))[0];
+  }
+  const areaOf = (st, x) => x.tech === "hidden" ? x.unit : CELL_UNITS(x.place[0]).sort((p, q) => gaps(st.v, p) - gaps(st.v, q))[0];
+  // Level 1 names a number or an area. Level 2 names both. The square itself is only shown on request.
+  function sayAbout(st, x, level) {
+    if (!x.place) return level === 1 ? `Your notes are ready. Look for ${art(lname(x.tech))} ${lname(x.tech)}.`
+      : `There's ${art(lname(x.tech))} ${lname(x.tech)} in ${x.tech === "xwing" ? `${uName(x.lines[0])} and ${uName(x.lines[1])}` : uName(x.unit)}.`;
+    const u = areaOf(st, x), n = gaps(st.v, u);
+    if (level >= 2) return x.tech === "hidden" ? `Where can ${x.place[1]} go in ${uName(u)}?` : `One square in ${uName(u)} has only one number that fits.`;
+    if (n <= 3) return `${cap(uName(u))} needs only ${["", "one number", "two numbers", "three numbers"][n]}.`;
+    return x.tech === "hidden" ? `Try the ${x.place[1]}s next.` : `Take a close look at ${uName(u)}.`;
+  }
+  function coachPoint(st, x, level, lead) {
+    coachSay((lead || "") + (level === 1.5 ? "" : sayAbout(st, x, level)), [], { x, level });
+    Object.assign(hint.steps[0], level >= 2 ? { next: x.place ? "Show me" : "Show it", action: "show" } : { next: "More help", action: "more" });
+  }
+  // What to say when no single is left on the board.
+  function coachNoSingles(st, level, lead) {
+    if (st.bad >= 0) return coachSay((lead || "") + "Fix the underlined number first. It isn't right.");
+    if (!st.full) return coachSay((lead || "") + "No sure squares left. Time for notes: tap Auto.");
+    if (st.patterns.length) return coachPoint(st, st.patterns[0], level, lead);
+    coachSay((lead || "") + "Pick a square with two options and test each one.", [], { learn: "beyond" });
+    Object.assign(hint.steps[0], { next: "Learn how", action: "learn" });
+  }
+  // After a correct number: speak only if there's something worth saying.
+  function coachAfterMove(i, d, before, praise) {
+    const st = coachState();
+    const same = st.singles.filter(x => x.place[1] === d);
+    const said = stayedWith === d;
+    if (stayedWith && !said) stayQuiet = 6;            // that tip was passed over, so rest it for a while
+    else if (stayQuiet) stayQuiet--;
+    stayedWith = 0;
+    if (same.length && !stayQuiet) {
+      stayedWith = d;
+      if (said) { if (praise) coachSay(praise.trim()); return; }   // you're already following this number
+      const x = easiest(st, same);
+      return coachPoint(st, x, 1.5, praise + `Stay with ${d}: another one can be placed.`);
+    }
+    const done = numberDone(d) ? `All the ${d}s are done. ` : "";
+    if (!st.singles.length) return coachNoSingles(st, 2, praise + done);
+    if (done) return coachPoint(st, easiest(st, st.singles), 1, praise + done);
+    const near = st.singles.filter(x => !before.has(singleKey(x)) && PEERS[i].includes(x.place[0]));
+    if (near.length) {
+      const x = easiest(st, near), units = CELL_UNITS(i);
+      const u = units.includes(x.unit) ? x.unit : units.filter(w => UNITS[w].includes(x.place[0])).sort((p, q) => gaps(st.v, p) - gaps(st.v, q))[0];
+      if (gaps(st.v, u) <= 2) return coachPoint(st, x, 1.5, praise + `That helped. Look again at ${uName(u)}.`);
+    }
+    if (praise) coachSay(praise.trim());
+  }
+  // Called when you've been stuck for a while, or tap More help.
+  function coachHelp() {
+    const st = coachState();
+    if (hint && hint.coach && hint.x) return coachPoint(st, hint.x, 2);
+    if (st.singles.length) return coachPoint(st, easiest(st, st.singles), 1);
+    coachNoSingles(st, 1);
+  }
+  // Notes were just completed or tidied: say what they reveal.
+  function coachAfterNotes() {
+    const st = coachState();
+    if (S.won) return;
+    if (st.singles.length) coachPoint(st, easiest(st, st.singles), 1); else coachNoSingles(st, 2);
+  }
+  const ruledByBoard = (v, x) => UNITS[x.unit].every(j => j === x.place[0] || v[j] || PEERS[j].some(p => v[p] === x.place[1]));
   function showOpening(x) {
-    const v = correctValues(), cand = candsFrom(v), name = lname(x.tech);
+    const { v, cand } = boardCands(), name = lname(x.tech);
     if (x.place) {
       const [i, d] = x.place;
       const lastOne = x.tech === "hidden" && UNITS[x.unit].filter(j => !v[j]).length === 1;
       const first = x.tech === "hidden"
         ? Object.assign({ text: lastOne ? `Look at ${uName(x.unit)}: it has only one empty square left, so the missing number, ${d}, goes there. Can you see it?`
-            : `Look at ${uName(x.unit)}. The circled ${d}s rule out the hatched squares, so ${d} has only one place left there. Can you see it?`, focus: UNITS[x.unit], next: "Show the square" }, blockersOf(x))
+            : `Look at ${uName(x.unit)}. ${ruledByBoard(v, x) ? `The circled ${d}s rule out the hatched squares` : `The circled ${d}s and the notes you crossed off rule out the hatched squares`}, so ${d} has only one place left there. Can you see it?`, focus: UNITS[x.unit], next: "Show the square" }, blockersOf(x))
         : { text: `Look at row ${ROW(i) + 1}. One empty square there has only one number that fits: its row, column and box already use the other eight. Can you see it?`, focus: UNITS[ROW(i)], next: "Show the square" };
       hint = { kind: "show", reveal: true, learn: x.tech, step: 1, steps: [first,
         Object.assign({ text: `${x.tech === "hidden" ? hiddenReason(v, x) : nakedReason(v, x)} Fill it in yourself when you're ready.`, focus: stepCells(x), target: i }, x.tech === "hidden" ? blockersOf(x) : {})] };
@@ -1429,18 +1518,19 @@ button.chip { border: 0; cursor: pointer; }
       const bit = 1 << d, allHave = targets.every(i => S.notes[i] & bit);
       pushHistory();
       targets.forEach(i => { S.notes[i] = allHave ? S.notes[i] & ~bit : S.notes[i] | bit; });
-      hint = null; save(); render(); return;
+      madeProgress(); ripple = null; hint = null; save(); render(); return;
     }
     if (S.puzzle[sel]) return;
     hint = null;
     if (notesMode) {
       if (S.values[sel]) return;
-      pushHistory(); S.notes[sel] ^= (1 << d); save(); render(); return;
+      pushHistory(); S.notes[sel] ^= (1 << d); madeProgress(); ripple = null; save(); render(); return;
     }
     pushHistory();
     if (S.values[sel] === d) { S.values[sel] = 0; save(); render(); return; }
     const before = correctValues();
-    S.values[sel] = d;
+    const knew = DB.coach ? new Set(coachState().singles.map(singleKey)) : null;
+    S.values[sel] = d; madeProgress();
     if (d !== S.solution[sel]) {
       S.mistakes++;
       const clash = PEERS[sel].find(p => S.values[p] === d);
@@ -1449,10 +1539,10 @@ button.chip { border: 0; cursor: pointer; }
       if (DB.coach) {
         if (kind === "slip") {
           const u = CELL_UNITS(sel).find(u => UNITS[u].includes(clash));
-          coachSay(`There's already ${aN(d)} in ${uName(u)}. Before placing a number, check the square's row, column and box.`, [clash], { learn: null });
+          coachSay(`There's already ${aN(d)} in ${uName(u)}.`, [clash]);
         } else {
           const opts = digitsOf(candsFrom(before)[sel]);
-          coachSay(`${d} isn't the answer here. This square could still be ${opts.join(", ")}. When a square has several options, add them as notes and look for a square that can only be one number.`, [sel]);
+          coachSay(`${d} isn't right here. It could still be ${opts.filter(o => o !== d).join(" or ")}.`, [sel]);
         }
       }
     } else {
@@ -1460,13 +1550,10 @@ button.chip { border: 0; cursor: pointer; }
       S.log.push({ t: S.elapsed, i: sel, d, k: "ok", tech });
       const noteHits = PEERS[sel].filter(j => !S.values[j] && (S.notes[j] & (1 << d)));
       clearNotesAround(sel, d);
-      lastProgressAt = S.elapsed; nudged = false;
       if (DB.coach) {
-        const adv = rank(tech) >= 2 && rank(tech) <= 4;
-        const praise = adv ? `Nice. That square needed ${art(lname(tech))} ${lname(tech)} to prove. ` : "";
-        const eff = moveEffect(before, sel, d, noteHits.length);
-        coachSay(praise + eff.text, [], { learn: eff.x ? eff.x.tech : adv ? tech : null, opening: eff.x, ripple: { i: sel, d, notes: noteHits } });
-        if (eff.x) Object.assign(hint.steps[0], { next: "Show it on the board", action: "show" });
+        ripple = { i: sel, d, notes: noteHits };
+        const adv = rank(tech) >= 2 && rank(tech) <= 4 && !knew.has(sel + ":" + d);
+        if (S.values.includes(0)) coachAfterMove(sel, d, knew, adv ? `Nice, that took ${art(lname(tech))} ${lname(tech)}. ` : "");
       }
     }
     cells[sel].classList.remove("pop"); void cells[sel].offsetWidth; cells[sel].classList.add("pop");
@@ -1477,20 +1564,20 @@ button.chip { border: 0; cursor: pointer; }
     if (S.won) return;
     const targets = [...multi].filter(i => !S.puzzle[i] && (S.values[i] || S.notes[i]));
     if (!targets.length) return;
-    hint = null; pushHistory();
+    madeProgress(); ripple = null; hint = null; pushHistory();
     targets.forEach(i => { S.values[i] = 0; S.notes[i] = 0; });
     save(); render();
   }
   function undo() {
     if (S.won || !history.length) return;
-    hint = null; const h = history.pop(); S.values = h.values; S.notes = h.notes; save(); render();
+    madeProgress(); ripple = null; hint = null; const h = history.pop(); S.values = h.values; S.notes = h.notes; save(); render();
   }
   function autoNotes() {
     if (S.won) return;
     pushHistory();
     const cand = candsFrom(S.values.map(d => d));
     for (let i = 0; i < 81; i++) if (!S.values[i]) S.notes[i] = cand[i];
-    S.autoNotes = true; hint = null; save(); render();
+    S.autoNotes = true; madeProgress(); ripple = null; hint = null; if (DB.coach) coachAfterNotes(); save(); render();
   }
   function checkWin() {
     if (!S.values.every((d, i) => d === S.solution[i])) return;
@@ -2262,15 +2349,16 @@ button.chip { border: 0; cursor: pointer; }
   $("autoBtn").onclick = autoNotes;
   $("hintMore").onclick = () => {
     const st = hint && hint.steps[hint.step - 1];
-    if (st && st.action === "show" && hint.opening) { showOpening(hint.opening); return; }
-    if (st && st.action === "hint") { hint = null; }
+    if (st && st.action === "show") { showOpening(hint.x); return; }
+    if (st && st.action === "more") { coachHelp(); helpLevel = 2; render(); return; }
+    if (st && st.action === "learn") { openLesson(hint.learn); return; }
     hintStep();
   };
   $("hintLearn").onclick = () => openLesson(hint.learn);
   $("hintClose").onclick = () => { hint = null; render(); };
   $("notesBtn").onclick = () => { notesMode = !notesMode; render(); };
   $("selectBtn").onclick = () => { selectMode = !selectMode; if (!selectMode) multi = new Set([sel]); render(); };
-  $("coachToggle").onchange = e => { DB.coach = e.target.checked; save(); };
+  $("coachToggle").onchange = e => { DB.coach = e.target.checked; if (!DB.coach && hint && hint.coach) hint = null; ripple = null; madeProgress(); save(); render(); };
   $("modeDaily").onclick = () => openDaily(DB.dailyLevel);
   $("modePlay").onclick = () => openPlay(DB.playLevel, false);
 
@@ -2290,7 +2378,7 @@ button.chip { border: 0; cursor: pointer; }
   document.addEventListener("keydown", e => {
     if (view !== "play" || e.metaKey || e.ctrlKey || e.altKey) return;
     if (paused && e.key !== "p" && e.key !== "P") return;
-    if (e.target.tagName === "INPUT") return;
+    if (e.target.tagName === "INPUT" && e.target.type !== "checkbox") return;
     const k = e.key, r = ROW(sel), c = COL(sel);
     if (/^[1-9]$/.test(k)) { input(+k); e.preventDefault(); }
     else if (k === "Backspace" || k === "Delete" || k === "0") { erase(); e.preventDefault(); }
@@ -2320,16 +2408,9 @@ button.chip { border: 0; cursor: pointer; }
     }
     S.elapsed++; $("time").textContent = fmt(S.elapsed);
     if (S.elapsed % 5 === 0) save();
-    // Coach nudge after 90 seconds without progress
-    if (DB.coach && !nudged && !hint && S.elapsed - lastProgressAt >= 90) {
-      nudged = true;
-      const res = nextMove(correctValues(), S.solution);
-      if (res) {
-        const t = res.chain.length ? res.chain[0].tech : res.place.tech;
-        coachSay(`Stuck? The next step needs a ${TECH[t].name.toLowerCase()}. ${TECH[t].spot.split(". ")[0]}.`, []);
-        hint.steps[0].next = "Show me"; hint.steps[0].action = "hint"; hint.learn = t;
-        if (view === "play") render();
-      }
+    // Stuck: a gentle pointer after 1 minute, a clearer one after 2. Free of charge.
+    if (DB.coach && view === "play" && helpLevel < 2 && (!hint || hint.coach) && S.elapsed - lastProgressAt >= 60 * (helpLevel + 1)) {
+      helpLevel++; coachHelp(); render();
     }
   }, 1000);
   // Save when the app is sent to the background (phones may close it without warning).
