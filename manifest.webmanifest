@@ -1,6 +1,6 @@
 {
-  "name": "Ink Grid Sudoku",
-  "short_name": "Ink Grid",
+  "name": "Sudoku",
+  "short_name": "Sudoku",
   "description": "Daily and on-demand Sudoku with hints, lessons and stats. Works offline.",
   "start_url": "./",
   "scope": "./",

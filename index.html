@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Ink Grid Sudoku</title>
+<title>Sudoku</title>
 <meta name="description" content="Daily and on-demand Sudoku with step-by-step hints, lessons and stats. Works offline.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#18223a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Ink Grid">
+<meta name="apple-mobile-web-app-title" content="Sudoku">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -2271,11 +2271,11 @@ button.chip { border: 0; cursor: pointer; }
   $("exportBtn").onclick = () => {
     const data = { app: "inkgrid-sudoku", version: 1, exportedAt: new Date().toISOString(), history: HISTORY, db: DB };
     const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
-    const name = `inkgrid-stats-${todayKey()}.json`;
+    const name = `sudoku-stats-${todayKey()}.json`;
     const file = typeof File === "function" ? new File([blob], name, { type: "application/json" }) : null;
     // On phones, the share sheet is the easiest way to send the file to another device.
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: "Ink Grid stats" })
+      navigator.share({ files: [file], title: "Sudoku stats" })
         .then(() => ioMsg(`Exported ${HISTORY.length} solve${HISTORY.length === 1 ? "" : "s"}.`))
         .catch(err => { if (err && err.name !== "AbortError") downloadBlob(blob, name); });
       return;
@@ -2297,7 +2297,7 @@ button.chip { border: 0; cursor: pointer; }
     r.onload = () => {
       let data;
       try { data = JSON.parse(r.result); } catch (err) { ioMsg("That file couldn't be read. Choose a file made with Export stats.", true); return; }
-      if (!data || data.app !== "inkgrid-sudoku" || !Array.isArray(data.history)) { ioMsg("That isn't an Ink Grid stats file. Choose a file made with Export stats.", true); return; }
+      if (!data || data.app !== "inkgrid-sudoku" || !Array.isArray(data.history)) { ioMsg("That isn't a Sudoku stats file. Choose a file made with Export stats.", true); return; }
       const known = new Set(HISTORY.map(h => h.id));
       const added = data.history.filter(h => h && h.id && !known.has(h.id));
       HISTORY = HISTORY.concat(added).sort((a, b) => a.at < b.at ? -1 : 1);
